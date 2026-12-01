@@ -37,20 +37,31 @@ static int fat_find(const struct fat32 *f,block_read rd,uint8_t *b,const char *n
   uint32_t n;if(!fat_next(f,rd,b,c,&n))return 12;if(n>=0x0ffffff8u)return 10;c=n;
  }return 12;
 }
-/* Exact file length, bounded output, require EOC at final cluster. */
-static int fat_load(const struct fat32 *f,block_read rd,uint8_t *b,uint32_t c,uint32_t size,uint8_t *out,uint32_t limit){
- if(size>limit)return 20;
- if(!size)return c==0?0:21;
- uint32_t remain=size,clusters=(size-1)/(512*f->spc)+1;
- for(uint32_t i=0;i<clusters;i++){
+/* Read a bounded byte range, traversing the actual cluster chain. */
+static int fat_load_range(const struct fat32 *f,block_read rd,uint8_t *b,uint32_t c,uint32_t size,uint32_t offset,uint32_t length,uint8_t *out,uint32_t limit){
+ if(offset>size||length>size-offset||length>limit)return 20;
+ if(!length)return size==0&&c!=0?21:0;
+ uint32_t cb=512*f->spc,skip=offset/cb,pos=offset%cb,remain=length;
+ /* Bound traversal to the supported lab image size (32 MiB). */
+ if(size>33554432u)return 20;
+ for(uint32_t i=0;i<skip;i++){
+  uint32_t n;if(!fat_next(f,rd,b,c,&n)||n>=0x0ffffff8u)return 21;c=n;
+ }
+ while(remain){
   if(!fat_valid(f,c))return 21;
-  for(uint32_t s=0;s<f->spc&&remain;s++){
+  for(uint32_t s=pos/512;s<f->spc&&remain;s++){
    if(!rd(f->data+(c-2)*f->spc+s,b))return 22;
-   unsigned n=remain<512?remain:512;for(unsigned j=0;j<n;j++)*out++=b[j];remain-=n;
+   unsigned at=pos%512,n=512-at;if(n>remain)n=remain;
+   for(unsigned j=0;j<n;j++)*out++=b[at+j];
+   remain-=n;pos=0;
   }
-  uint32_t n;if(!fat_next(f,rd,b,c,&n))return 21;
-  if(!remain)return n>=0x0ffffff8u?0:21;
-  if(n>=0x0ffffff8u)return 21;
-  c=n;
+  if(!remain){
+   if(offset+length==size){uint32_t n;if(!fat_next(f,rd,b,c,&n)||n<0x0ffffff8u)return 21;}
+   return 0;
+  }
+  uint32_t n;if(!fat_next(f,rd,b,c,&n)||n>=0x0ffffff8u)return 21;c=n;
  }return 21;
+}
+static inline int fat_load(const struct fat32 *f,block_read rd,uint8_t *b,uint32_t c,uint32_t size,uint8_t *out,uint32_t limit){
+ return fat_load_range(f,rd,b,c,size,0,size,out,limit);
 }

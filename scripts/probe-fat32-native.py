@@ -47,7 +47,7 @@ try:
    assert v[12:16]==(2048,32544,32,2)
    if args.expect_file:
     expected=(out/'expected.bin').read_bytes();assert v[18]==0 and v[2]==v[17]==len(expected) and v[16]>=2
-    actual=read(BASE+8192,len(expected));assert actual==expected
+    actual=read(BASE+8192,(len(expected)+255)&~255)[:len(expected)];assert actual==expected
     h=0x811c9dc5
     for b in actual:h=((h^b)*0x01000193)&0xffffffff
     assert h==v[11];print('FAT32_FILE_EXACT',len(actual),hashlib.sha256(actual).hexdigest(),flush=True)

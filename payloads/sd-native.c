@@ -62,12 +62,15 @@ void entry(void){
  uint32_t rca=RES[5]&0xffff0000u;if(!rca||!cmd(7,rca,7,0)||!idle()){RES[1]=8;goto restore;}
 #ifdef SD_FAT32
  { struct fat32 f;uint32_t scratch[128],first=0,size=0;uint8_t *b=(uint8_t *)scratch;
- int status=fat_open(&f,fat_sector,b,62333952u);
- if(!status){RES[12]=f.start;RES[13]=f.data;RES[14]=f.spc;RES[15]=f.root;status=fat_find(&f,fat_sector,b,"TEST    BIN",&first,&size);}
+ uint32_t sel=RES[32],offset=RES[33],request=RES[34];
+ const char *names[]={"TEST    BIN","BOARD   DTB","INITRD  GZ ","KERNEL  BIN"};
+ int status=sel<4?fat_open(&f,fat_sector,b,62333952u):20;
+ if(!status){RES[12]=f.start;RES[13]=f.data;RES[14]=f.spc;RES[15]=f.root;status=fat_find(&f,fat_sector,b,names[sel],&first,&size);}
  RES[16]=first;RES[17]=size;
- if(!status)status=fat_load(&f,fat_sector,b,first,size,(uint8_t *)DATA,262144);
+ uint32_t length=request;
+ if(!status){if(offset>size)status=20;else {if(!length)length=size-offset;status=fat_load_range(&f,fat_sector,b,first,size,offset,length,(uint8_t *)DATA,262144);}}
  RES[18]=status;
- if(!status){RES[2]=size;uint32_t h=0x811c9dc5u;volatile uint8_t *p=(volatile uint8_t *)DATA;for(uint32_t i=0;i<size;i++)h=(h^p[i])*0x01000193u;RES[11]=h;}
+ if(!status){RES[2]=length;uint32_t h=0x811c9dc5u;volatile uint8_t *p=(volatile uint8_t *)DATA;for(uint32_t i=0;i<length;i++)h=(h^p[i])*0x01000193u;RES[11]=h;}
  }
 #else
  for(unsigned i=0;i<7+SD_RUN_SECTORS;i++){
