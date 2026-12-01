@@ -2,8 +2,10 @@
 """Reversible bounded RAM transfer after verified resident-preloader payload launch."""
 import argparse, hashlib, pathlib, struct, time, usb.core, usb.util
 p=argparse.ArgumentParser(description=__doc__)
-p.add_argument('--size',type=int,choices=(4096,32768,262144),default=4096)
+p.add_argument('--size',type=int,choices=(4096,32768,65536,262144),default=4096)
+p.add_argument('--offset',type=lambda x:int(x,0),default=0)
 args=p.parse_args()
+assert args.offset in range(0,1048576,65536) and args.offset+args.size<=1048576, 'Outside bounded scratch range' 
 root=pathlib.Path('/home/lacha/opt/mtkclient')
 image=(root/'mtkclient/payloads/pl.bin').read_bytes()
 assert hashlib.sha256(image).hexdigest()=='330de824646e1f49c4784e2f515fcbb1e47132ea7ecc8ceb034c6c4f42e665ed'
@@ -15,7 +17,7 @@ assert len(ifs)==1
 iface=ifs[0].bInterfaceNumber
 if x.is_kernel_driver_active(iface): x.detach_kernel_driver(iface)
 usb.util.claim_interface(x,iface)
-BASE=0x46011000; SIZE=args.size; CHUNK=256
+BASE=0x46011000+args.offset; SIZE=args.size; CHUNK=256
 
 def command(*words):
     for w in (0xf00dd00d,*words): assert x.write(1,struct.pack('>I',w),timeout=1000)==4
@@ -45,10 +47,10 @@ try:
     original=read(BASE,SIZE)
     assert read(BASE,SIZE)==original,'Unstable baseline'
     watch={a:read(a,64) for a in (0x44011000,0x48011000,BASE-64,BASE+SIZE)}
-    backup=pathlib.Path('build')/f'plstage-ram-original-{SIZE}.bin'
+    backup=pathlib.Path('build')/f'plstage-ram-original-{BASE:08x}-{SIZE}.bin'
     backup.write_bytes(original)
-    print('BASELINE_STABLE',hashlib.sha256(original).hexdigest(),flush=True)
-    pattern=hashlib.shake_256(b'OpenStick DA RAM probe v1').digest(SIZE)
+    print('BASELINE_STABLE',hex(BASE),hashlib.sha256(original).hexdigest(),flush=True)
+    pattern=hashlib.shake_256(b'OpenStick DA RAM probe v1'+struct.pack('<I',BASE)).digest(SIZE)
     try:
         write(BASE,pattern)
         immediate=read(BASE,SIZE)
