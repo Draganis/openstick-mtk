@@ -1,0 +1,47 @@
+diff --git a/stage2.py b/stage2.py
+index adfd89f..a878f4a 100755
+--- a/stage2.py
++++ b/stage2.py
+@@ -69,16 +69,21 @@ class Stage2(metaclass=LogBase):
+         return True
+ 
+     def init_emmc(self):
+-        self.usbwrite(pack(">I", 0xf00dd00d))
+-        self.usbwrite(pack(">I", 0x6001))
+-        if unpack("<I", self.usbread(4))[0] != 0x1:
+-            self.usbwrite(pack(">I", 0xf00dd00d))
+-            self.usbwrite(pack(">I", 0x6000))
+-            time.sleep(2)
+-            if unpack("<I", self.usbread(4))[0] == 0xD1D1D1D1:
+-                return True
+-            self.emmc_inited = True
+-        return False
++        def command(op):
++            if not self.usbwrite(pack(">I", 0xf00dd00d)) or not self.usbwrite(pack(">I", op)):
++                raise IOError("eMMC command transport failed")
++            response = self.usbread(4, maxtimeout=2)
++            if len(response) != 4:
++                raise IOError(f"Short eMMC status response: {len(response)} bytes")
++            return bytes(response)
++        status = command(0x6001)
++        self.info(f"eMMC status: {status.hex()}")
++        if status != bytes.fromhex("00000001"):
++            if command(0x6000) != bytes.fromhex("d1d1d1d1"):
++                raise IOError("eMMC init acknowledgement invalid")
++            status = command(0x6001)
++        self.emmc_inited = status == bytes.fromhex("00000001")
++        return self.emmc_inited
+ 
+     def jump(self, addr):
+         self.usbwrite(pack(">I", 0xf00dd00d))
+@@ -150,8 +155,8 @@ class Stage2(metaclass=LogBase):
+             self.cdc.close()
+ 
+     def readflash(self, type_: int, start, length, display=False, filename: str = None):
+-        if not self.emmc_inited:
+-            self.init_emmc()
++        if not self.emmc_inited and not self.init_emmc():
++            raise IOError("eMMC not initialized")
+         wf = None
+         pg = progress(pagesize=0x200, total=length)
+         buffer = bytearray()
