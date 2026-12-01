@@ -1,0 +1,70 @@
+#!/usr/bin/env python3
+"""Volatile single-core Linux boot; expects USB disconnect, does not write storage."""
+import argparse,hashlib,pathlib,struct,usb.core,usb.util,time
+p=argparse.ArgumentParser(description=__doc__);p.add_argument('--launch',action='store_true',required=True);p.add_argument('--trace-start-kernel',action='store_true');args=p.parse_args()
+root=pathlib.Path('/home/lacha/opt/mtkclient');image=(root/'mtkclient/payloads/pl.bin').read_bytes()
+assert hashlib.sha256(image).hexdigest()=='330de824646e1f49c4784e2f515fcbb1e47132ea7ecc8ceb034c6c4f42e665ed'
+assert 'Successfully loaded stage2' in (root/'recovery-ufi/plstage-ram-probe.log').read_text(errors='replace')
+
+x=usb.core.find(idVendor=0xe8d,idProduct=0x2000);assert x and x.bus==1 and list(x.port_numbers)==[2,3,2]
+ifs=[i for i in x.get_active_configuration() if {e.bEndpointAddress for e in i}>={1,0x81}];assert len(ifs)==1
+iface=ifs[0].bInterfaceNumber
+if x.is_kernel_driver_active(iface):x.detach_kernel_driver(iface)
+usb.util.claim_interface(x,iface)
+BASE=0x0021d800; SIZE=0x2300
+
+def cmd(*words):
+ for w in (0xf00dd00d,*words):assert x.write(1,struct.pack('>I',w),timeout=1000)==4
+
+def recv(n,timeout=2000):
+ b=bytearray()
+ while len(b)<n:
+  v=x.read(0x81,n-len(b),timeout=timeout);assert len(v);b.extend(v)
+ return bytes(b)
+
+def read(a,n):
+ b=bytearray()
+ for off in range(0,n,256):
+  length=min(256,n-off);cmd(0x4002,a+off,length);b.extend(recv(length))
+ return bytes(b)
+
+def write(a,b):
+ assert len(b)%256==0
+ for off in range(0,len(b),256):
+  cmd(0x4000,a+off,256);assert x.write(1,b[off:off+256],timeout=2000)==256;assert recv(4)==b'\xd0'*4
+
+def guard():assert read(0x40200000,256)==image[:256]
+try:
+ guard();old=read(BASE,SIZE);assert read(BASE,SIZE)==old
+ out=pathlib.Path('build/linux-first-boot');(out/f'sram-original-{x.address}-{time.time_ns()}.bin').write_bytes(old)
+ dt=(out/'board.dtb').read_bytes();assert dt[:4]==bytes.fromhex('d00dfeed') and struct.unpack_from('>I',dt,4)[0]==len(dt) and len(dt)<=16384
+ original_dt=read(0x4a200000,16384)
+ assert original_dt[:14016]==pathlib.Path('build/sd-staging/BOARD.DTB').read_bytes()
+ for name,a,n in (('KERNEL.BIN',0x48000000,19415048),('INITRD.GZ',0x4a000000,1802142)):
+  ref=(pathlib.Path('build/sd-staging')/name).read_bytes();assert len(ref)==n
+  assert read(a,256)==ref[:256];off=(n-256)&~255;assert read(a+off,256)==ref[off:off+256]
+ test=bytearray(old)
+ for name,off,limit in (('el2-vectors',0,2048),('el3-vectors',0x800,2048),('start',0x1800,256),('el2',0x1c00,256),('el3-handler',0x1d00,256),('el3',0x1e00,1024),('el2-handler',0x2200,256)):
+  code=(out/'trace/handler.bin' if args.trace_start_kernel and name=='el3-handler' else out/(name+'.bin')).read_bytes();assert 0<len(code)<=limit;test[off:off+len(code)]=code
+ test[0x1b00:0x1c00]=bytes(256)
+ trace_original=None
+ launched=False
+ try:
+  if args.trace_start_kernel:
+   trace_original=read(0x48fc0800,256);assert trace_original[:4]==bytes.fromhex("3f2303d5")
+   assert trace_original==pathlib.Path("build/sd-staging/KERNEL.BIN").read_bytes()[0xfc0800:0xfc0900]
+   trace_patch=bytes.fromhex("63ea09d4")+trace_original[4:];write(0x48fc0800,trace_patch);assert read(0x48fc0800,256)==trace_patch
+   print("START_KERNEL_TRACE_VERIFIED",hex(0x48fc0800),flush=True)
+  padded=dt+bytes(16384-len(dt));write(0x4a200000,padded);assert read(0x4a200000,16384)==padded
+  print('HANDOFF_DTB_VERIFIED',len(dt),hashlib.sha256(dt).hexdigest(),flush=True)
+  write(BASE,test);assert read(BASE,SIZE)==test;guard();print('LINUX_SRAM_HANDOFF_VERIFIED',flush=True)
+  cmd(0x4001,BASE+0x1800);launched=True;print('LINUX_HANDOFF_REQUEST_SENT',flush=True)
+  try:
+   reply=recv(4,8000);print('UNEXPECTED_USB_REPLY',reply.hex(),flush=True)
+  except usb.core.USBError as e:print('OLD_USB_SESSION_ENDED',str(e),flush=True)
+ finally:
+  if not launched:
+   guard()
+   if trace_original is not None:write(0x48fc0800,trace_original);assert read(0x48fc0800,256)==trace_original
+   write(BASE,old);assert read(BASE,SIZE)==old;write(0x4a200000,original_dt);assert read(0x4a200000,16384)==original_dt
+finally:usb.util.release_interface(x,iface);usb.util.dispose_resources(x)
