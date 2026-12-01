@@ -1,9 +1,14 @@
 #!/usr/bin/env python3
 """Read-only smoke test after upstream plstage launch; no writes or jumps."""
-import hashlib, pathlib, struct, usb.core, usb.util
+import hashlib, pathlib, re, struct, usb.core, usb.util
 root=pathlib.Path('/home/lacha/opt/mtkclient')
 log=root/'recovery-ufi/plstage-ram-probe.log'
-assert 'Successfully loaded stage2' in log.read_text(errors='replace'), 'No confirmed plstage launch'
+launch=log.read_text(errors='replace')
+assert 'Successfully loaded stage2' in launch, 'No confirmed plstage launch'
+match=re.search(r'Sent stage2 to (0x[0-9a-fA-F]+), length (0x[0-9a-fA-F]+)',launch)
+assert match, 'Missing load address'
+base=int(match[1],16)
+assert base in (0x40001000,0x40200000), 'Unexpected payload address'
 image=(root/'mtkclient/payloads/pl.bin').read_bytes()
 assert hashlib.sha256(image).hexdigest()=='330de824646e1f49c4784e2f515fcbb1e47132ea7ecc8ceb034c6c4f42e665ed'
 # Locate exactly the lab device and its bulk endpoint pair.
@@ -25,9 +30,15 @@ def read(a,n=256):
         b.extend(part)
     return bytes(b)
 try:
-    code=read(0x40200000)
-    assert code==image[:256] and read(0x40200000)==code,'Payload readback mismatch'
-    print('PLSTAGE_CODE_READBACK_OK',flush=True)
+    # Reported entry and actual resident copy can differ on this board.
+    candidates=tuple(dict.fromkeys((base,0x40200000)))
+    matches=[]
+    for addr in candidates:
+        code=read(addr); repeat=read(addr)
+        print('PLSTAGE_ADDRESS',hex(addr),'same_bytes',sum(a==b for a,b in zip(code,image[:256])),'repeat_equal',code==repeat,flush=True)
+        if code==image[:256] and repeat==code: matches.append(addr)
+    assert matches,'Payload readback mismatch'
+    print('PLSTAGE_CODE_READBACK_OK',*[hex(a) for a in matches],flush=True)
     for a in (0x44000000,0x46011000):
         v=read(a); assert read(a)==v,'Unstable read'
         print('PLSTAGE_READ_STABLE',hex(a),hashlib.sha256(v).hexdigest(),flush=True)
