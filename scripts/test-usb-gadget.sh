@@ -70,8 +70,8 @@ if grep -qw openstick.nettest=1 /proc/cmdline; then
     nsenter -t "$nspid" -n ip link set "$hostif" up || fail host-link-up
     tx_before=$(cat "/sys/class/net/$iface/statistics/tx_packets")
     rx_before=$(cat "/sys/class/net/$iface/statistics/rx_packets")
-    nsenter -t "$nspid" -n ping -c 3 -W 2 10.77.0.2 || fail host-ping
-    ping -c 3 -W 2 10.77.0.1 || fail gadget-ping
+    timeout 8 nsenter -t "$nspid" -n ping -c 1 -W 2 10.77.0.2 || fail host-ping
+    timeout 8 ping -c 1 -W 2 10.77.0.1 || fail gadget-ping
     mkdir -p /dev/pts /var/run
     mount -t devpts devpts /dev/pts || fail devpts
     dropbearkey -t ed25519 -f /tmp/testkey >/tmp/testpub || fail client-key
