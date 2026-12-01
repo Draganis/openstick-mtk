@@ -60,6 +60,15 @@ void entry(void){
  RES[6]=RES[5];if((RES[6]&0xc0000000u)!=0xc0000000u){RES[1]=6;goto restore;}
  if(!cmd(2,0,2,0)||!cmd(3,0,1,0)){RES[1]=7;goto restore;}
  uint32_t rca=RES[5]&0xffff0000u;if(!rca||!cmd(7,rca,7,0)||!idle()){RES[1]=8;goto restore;}
+#ifdef SD_BOOT_DEST
+#ifndef SD_BOOT_DIV
+#define SD_BOOT_DIV 32u
+#endif
+ _Static_assert(SD_BOOT_DIV>=8 && SD_BOOT_DIV<=255,"bounded clock divider");
+ /* Increase only the divider-controlled SD clock after card selection. */
+ R(0)=(R(0)&~0xff00u)|(SD_BOOT_DIV<<8);
+ if(!wait_bits(0,0x80)){RES[1]=10;goto restore;}
+#endif
 #ifdef SD_FAT32
  { struct fat32 f;uint32_t scratch[128],first=0,size=0;uint8_t *b=(uint8_t *)scratch;
  uint32_t sel=RES[32],offset=RES[33],request=RES[34];
@@ -67,10 +76,16 @@ void entry(void){
  int status=sel<4?fat_open(&f,fat_sector,b,62333952u):20;
  if(!status){RES[12]=f.start;RES[13]=f.data;RES[14]=f.spc;RES[15]=f.root;status=fat_find(&f,fat_sector,b,names[sel],&first,&size);}
  RES[16]=first;RES[17]=size;
- uint32_t length=request;
- if(!status){if(offset>size)status=20;else {if(!length)length=size-offset;status=fat_load_range(&f,fat_sector,b,first,size,offset,length,(uint8_t *)DATA,262144);}}
+ uint32_t length=request;uint8_t *dest=(uint8_t *)DATA;uint32_t limit=262144;
+#ifdef SD_BOOT_DEST
+ const uint32_t bases[]={0,0x4a200000u,0x4a000000u,0x48000000u};
+ const uint32_t sizes[]={0,14016u,1802142u,19415048u};
+ if(sel<1||sel>3||size!=sizes[sel]||offset>size)status=20;
+ else {dest=(uint8_t *)(bases[sel]+offset);limit=2097152u;}
+#endif
+ if(!status){if(offset>size)status=20;else {if(!length)length=size-offset;status=fat_load_range(&f,fat_sector,b,first,size,offset,length,dest,limit);}}
  RES[18]=status;
- if(!status){RES[2]=length;uint32_t h=0x811c9dc5u;volatile uint8_t *p=(volatile uint8_t *)DATA;for(uint32_t i=0;i<length;i++)h=(h^p[i])*0x01000193u;RES[11]=h;}
+ if(!status){RES[2]=length;uint32_t h=0x811c9dc5u;volatile uint8_t *p=(volatile uint8_t *)dest;for(uint32_t i=0;i<length;i++)h=(h^p[i])*0x01000193u;RES[11]=h;}
  }
 #else
  for(unsigned i=0;i<7+SD_RUN_SECTORS;i++){
