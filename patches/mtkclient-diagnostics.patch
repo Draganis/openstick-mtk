@@ -1,0 +1,75 @@
+diff --git a/mtkclient/Library/Connection/usblib.py b/mtkclient/Library/Connection/usblib.py
+index 16c4f8e..3ec6392 100644
+--- a/mtkclient/Library/Connection/usblib.py
++++ b/mtkclient/Library/Connection/usblib.py
+@@ -152,7 +152,7 @@ class UsbClass(DeviceClass):
+                 self.backend = None
+ 
+     def set_fast_mode(self, enabled):
+-        self.fast = bool(enabled)
++        self.fast = False  # diagnostic: disable reusable USB buffer
+ 
+     def verify_data(self, data, pre="RX:"):
+         if self.__logger.level == logging.DEBUG:
+diff --git a/mtkclient/Library/DA/legacy/dalegacy_lib.py b/mtkclient/Library/DA/legacy/dalegacy_lib.py
+index 8786f0f..92f782a 100644
+--- a/mtkclient/Library/DA/legacy/dalegacy_lib.py
++++ b/mtkclient/Library/DA/legacy/dalegacy_lib.py
+@@ -1139,7 +1139,7 @@ class DALegacy(metaclass=LogBase):
+         packetsize = 0x0
+         if self.daconfig.storage.flashtype == "emmc":
+             self.sdmmc_switch_part(parttype)
+-            packetsize = 0x100000
++            packetsize = 0x10000
+             self.usbwrite(self.Cmd.READ_CMD)  # D6
+             self.usbwrite(b"\x0C")  # Host:Linux, 0x0B=Windows
+             self.usbwrite(b"\x02")  # Storage-Type: EMMC
+@@ -1205,11 +1205,16 @@ class DALegacy(metaclass=LogBase):
+                 if bytestoread > packetsize:
+                     size = packetsize
+                 tmp = self.usbread(size, w_max_packet_size=size)
++                checksum = unpack(">H", self.usbread(2))[0]
++                actual = sum(tmp) & 0xFFFF
++                if len(tmp) != size or actual != checksum:
++                    rq.put(None)
++                    worker.join(60)
++                    raise IOError(f"Read integrity failure at {addr + curpos:#x}: length {len(tmp)}/{size}, checksum {actual:#06x}/{checksum:#06x}")
++                self.info(f"Verified block {addr + curpos:#x}, checksum {checksum:#06x}")
+                 rq.put(tmp[:size])
+                 bytestoread -= size
+                 curpos += size
+-                checksum = unpack(">H", self.usbread(2))[0]
+-                self.debug("Checksum: %04X" % checksum)
+                 self.usbwrite(self.Rsp.ACK)
+                 if display:
+                     pg.update(len(tmp))
+diff --git a/mtkclient/Library/mtk_main.py b/mtkclient/Library/mtk_main.py
+index ab3cda2..36b4cea 100644
+--- a/mtkclient/Library/mtk_main.py
++++ b/mtkclient/Library/mtk_main.py
+@@ -255,16 +255,22 @@ class Main(metaclass=LogBase):
+                         mtk.port.usbwrite(pack(">I", len(stage2data)))
+                         bytestoread = len(stage2data)
+                         while bytestoread > 0:
+-                            size = min(bytestoread, 1)
+-                            rdata += mtk.port.usbread(size)
+-                            bytestoread -= size
++                            size = min(bytestoread, 64)
++                            chunk = mtk.port.usbread(size, maxtimeout=2, w_max_packet_size=64)
++                            if len(chunk) != size:
++                                self.error(f"Stage2 readback incomplete at {len(rdata):#x}: {len(chunk)}/{size} bytes")
++                                return False
++                            rdata += chunk
++                            bytestoread -= len(chunk)
+                         flag = mtk.port.rdword()
+                         if flag != 0xD0D0D0D0:
+                             self.error("Error on reading stage2 data")
++                            return False
+                         if rdata != stage2data:
+                             self.error("Stage2 data doesn't match")
+                             with open("rdata", "wb") as wf:
+                                 wf.write(rdata)
++                            return False
+                         else:
+                             self.info("Stage2 verification passed.")
+                             mtk.config.set_gui_status(mtk.config.tr("Stage2 verification passed."))

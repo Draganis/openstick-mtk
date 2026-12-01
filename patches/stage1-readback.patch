@@ -1,0 +1,23 @@
+--- a/src/stage1/generic/generic_stage1.c
++++ b/src/stage1/generic/generic_stage1.c
+@@ -349,7 +349,7 @@
+             jump(0);
+             break;
+         }
+-        /*case 0x4002: {
++        case 0x4002: {
+             print("RD\n");
+             uint32_t address = recv_dword();
+             uint32_t size = recv_dword();
+@@ -367,9 +367,9 @@
+                 size-=ssize;
+                 m+=ssize;
+             }
+-            //send_dword(0xD0D0D0D0);
++            send_dword(0xD0D0D0D0);
+             break;
+-        }*/
++        }
+         case 0x3000: {
+             print("RB\n");
+             volatile uint32_t *reg = (volatile uint32_t *)wdt;

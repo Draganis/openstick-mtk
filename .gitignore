@@ -1,0 +1,9 @@
+*.bin
+*.img
+*.log
+*.elf
+*.o
+.state*
+hwparam.json
+recovery-ufi/
+__pycache__/
