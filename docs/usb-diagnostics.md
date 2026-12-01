@@ -14,3 +14,11 @@ make -C sources/linux O="$PWD/build/usb-kernel" ARCH=arm64 CROSS_COMPILE=aarch64
 ```
 
 This configuration is not a hardware-validated image. Board-specific device tree, initramfs gadget setup and SSH authentication remain to be tested. No flash writes performed.
+
+## Build and virtualization cleanup
+
+The original USB kernel compiled successfully (exit 0, 2026-12-01 12:13 CET). ARM64 Image approximately 41 MiB; SHA256 7f57cea277070aee20e1dd3c36537ebcb756483c3f8ba23ad841ee35d5d06fed. Not tested on the physical board.
+
+The ARM64 defconfig inherited unnecessary KVM, Xen, paravirtualization, VirtIO and Vhost options. These originate in configuration, not the build host. A separate USB-only baseline is stored in configs/usb-lean-arm64.config, with a readable delta in configs/usb-lean.diffconfig. REMOTEPROC selects VirtIO and is disabled for this diagnostic variant only; reconsider it for future modem work. MMC_SDHCI_XENON is a Marvell controller, not Xen virtualization, and is also unnecessary here. After olddefconfig no enabled virtualization-related symbols remain in the checked set. MediaTek USB, ECM, ACM, PHY, MMC_MTK, initramfs, networking and PTYs remain built in. Original USB and QEMU configs are unchanged.
+
+Build using build/usb-lean-kernel as O= directory and the new config. Size comparison and physical board tests pending. No device writes.
