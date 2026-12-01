@@ -1,0 +1,8 @@
+#!/bin/busybox sh
+export PATH=/bin:/sbin:/usr/bin:/usr/sbin
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t devtmpfs devtmpfs /dev
+printf '\nOpenStick-MTK diagnostic Linux\n'
+uname -a
+exec /bin/sh

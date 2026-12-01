@@ -7,3 +7,6 @@
 hwparam.json
 recovery-ufi/
 __pycache__/
+
+/sources/
+/build/
