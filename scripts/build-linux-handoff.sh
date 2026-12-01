@@ -15,3 +15,22 @@ wc -c "$p"/*.bin
 mkdir -p "$p/trace"
 aarch64-linux-gnu-as -o "$p/trace/handler.o" payloads/sram-linux-trace-el3-handler-a64.S
 aarch64-linux-gnu-objcopy -O binary -j .text "$p/trace/handler.o" "$p/trace/handler.bin"
+mkdir -p "$p/count"
+for f in count-initcall count-el3 count-vectors; do
+ aarch64-linux-gnu-as -o "$p/count/$f.o" "payloads/sram-linux-$f-a64.S"
+ if [[ $f == count-vectors ]]; then
+  aarch64-linux-gnu-ld -Ttext=0x21e000 -o "$p/count/$f.elf" "$p/count/$f.o"
+  aarch64-linux-gnu-objcopy -O binary -j .text "$p/count/$f.elf" "$p/count/$f.bin"
+ else
+  aarch64-linux-gnu-objcopy -O binary -j .text "$p/count/$f.o" "$p/count/$f.bin"
+ fi
+done
+python3 - <<'PY'
+import pathlib,struct
+p=pathlib.Path('build/linux-first-boot/count');b=(p/'count-vectors.bin').read_bytes();assert len(b)==2048
+for off in range(0,2048,128):
+ i=struct.unpack_from('<I',b,off)[0];assert i>>26==5 and off+(i&0x3ffffff)*4==0x1500
+assert (p/'count-initcall.bin').stat().st_size<=256
+assert (p/'count-el3.bin').stat().st_size<=1024
+print('COUNT_HANDLER_AND_VECTOR_BOUNDS_OK')
+PY
