@@ -1,0 +1,37 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Experimental board description; not hardware validated.
+#include "mt6735m.dtsi"
+
+/ {
+    model = "HiLAN UFI6735W V1.1 (experimental diagnostic)";
+    compatible = "hilan,ufi6735w-v1.1", "mediatek,mt6735";
+    aliases {
+        serial0 = &uart0;
+    };
+    chosen {
+        stdout-path = "serial0:115200n8";
+    };
+    // Candidate only: 256 MiB reported by DA, base inferred from boot header.
+    // Firmware carveouts and actual usable RAM require verification.
+    memory@40000000 {
+        device_type = "memory";
+        reg = <0x0 0x40000000 0x0 0x10000000>;
+    };
+};
+
+// Start with a single core; secondary CPU firmware support unverified.
+&cpu1 { status = "disabled"; };
+&cpu2 { status = "disabled"; };
+&cpu3 { status = "disabled"; };
+
+&uart0 { status = "okay"; };
+&usb2phy { status = "okay"; };
+&usb2 {
+    status = "okay";
+    dr_mode = "peripheral";
+};
+
+// Do not guess board-specific PMIC IRQ, GPIO, or flash supply settings.
+&pwrap { status = "disabled"; };
+&mmc0 { status = "disabled"; };
+&mmc1 { status = "disabled"; };
