@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Reversible 4 or 32 KiB RAM integrity test through legacy DA word access."""
+"""Reversible 4, 32 or 256 KiB RAM integrity test through legacy DA word access."""
 import argparse, hashlib, struct, time, usb.core, usb.util
 parser=argparse.ArgumentParser(description=__doc__)
-parser.add_argument("--size", type=int, choices=(4096,32768), default=4096)
+parser.add_argument("--size", type=int, choices=(4096,32768,262144), default=4096)
 args=parser.parse_args()
 x=usb.core.find(idVendor=0xe8d,idProduct=0x2000)
 assert x is not None and x.bus==1 and list(x.port_numbers)==[2,3,2]
@@ -16,11 +16,17 @@ def word(a):
     b=bytes(x.read(0x81,4,timeout=1000)); assert len(b)==4
     assert bytes(x.read(0x81,1,timeout=1000))==b'\x5a'
     return b[::-1]
-def read(a,n): return b''.join(word(a+i) for i in range(0,n,4))
+def read(a,n):
+    out=bytearray()
+    for i in range(0,n,4):
+        out.extend(word(a+i))
+        if n>=262144 and (i+4)%65536==0: print('READ',hex(a),i+4,n,flush=True)
+    return bytes(out)
 def write(a,b):
     for i in range(0,len(b),4):
         send(b'\x7b'); send(struct.pack('>I',a+i)); send(b[i:i+4][::-1])
         assert bytes(x.read(0x81,1,timeout=1000))==b'\x5a'
+        if len(b)>=262144 and (i+4)%65536==0: print('WRITE',hex(a),i+4,len(b),flush=True)
 BASE=0x46011000; SIZE=args.size
 try:
     original=read(BASE,SIZE)
