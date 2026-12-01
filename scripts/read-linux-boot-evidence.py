@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Read retained boot evidence from the exact lab UFI's BROM CDC serial port."""
 import argparse,pathlib,serial,struct
-p=argparse.ArgumentParser(description=__doc__);p.add_argument('--already-synced',action='store_true');p.add_argument('--expect-start-kernel',action='store_true');args=p.parse_args()
+p=argparse.ArgumentParser(description=__doc__);p.add_argument('--already-synced',action='store_true');g=p.add_mutually_exclusive_group();g.add_argument('--expect-start-kernel',action='store_true');g.add_argument('--expect-trace',choices=('rest_init','kernel_init','setup_arch','init_IRQ','time_init','console_init','run_init_process','panic'));args=p.parse_args()
 base=pathlib.Path('/sys/bus/usb/devices/1-2.3.2');assert (base/'idVendor').read_text().strip()=='0e8d' and (base/'idProduct').read_text().strip()=='0003'
 ttys=[x for x in pathlib.Path('/sys/class/tty').glob('ttyACM*') if '1-2.3.2:' in str(x.resolve())];assert len(ttys)==1
 with serial.Serial('/dev/'+ttys[0].name,115200,timeout=1,write_timeout=1,exclusive=True) as s:
@@ -16,6 +16,11 @@ with serial.Serial('/dev/'+ttys[0].name,115200,timeout=1,write_timeout=1,exclusi
  b=rd(0x21f300,64);assert rd(0x21f300,64)==b
  for name,off in [('A32',0),('EL3',4),('A64_MARK',8),('SETUP_STAGE',12),('EL2',16),('EL2_MARK',20),('LINUX_ENTRY',24),('EL3_EXCEPTION',28),('EL2_EXCEPTION',56)]:print(name,hex(struct.unpack_from('<I',b,off)[0]))
  for name,off in [('ESR_EL3',32),('ELR_EL3',40),('X0_EL3',48),('ESR_EL2',64),('ELR_EL2',72),('FAR_EL2',80)]:print(name,hex(struct.unpack_from('<Q',b,off)[0]))
+ if args.expect_trace:
+  offsets={'rest_init':0x9b31ec,'kernel_init':0x9b32f0,'setup_arch':0xfc38a4,'init_IRQ':0xfc3230,'time_init':0xfc3e98,'console_init':0xfcefc0,'run_init_process':0x14360,'panic':0x15390}
+  assert struct.unpack_from('<8I',b)==(0x41333242,12,0x41363442,3,8,0x454c3242,0x4c4e5821,0x454c3346)
+  assert struct.unpack_from('<QQ',b,32)==(0x5e004f53,0xffff800080000000+offsets[args.expect_trace]+4)
+  print('LINUX_TRACE_CONFIRMED',args.expect_trace)
  if args.expect_start_kernel:
   assert struct.unpack_from('<8I',b)==(0x41333242,12,0x41363442,3,8,0x454c3242,0x4c4e5821,0x454c3346)
   assert struct.unpack_from('<QQ',b,32)==(0x5e004f53,0xffff800080fc0804)

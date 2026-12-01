@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Volatile single-core Linux boot; expects USB disconnect, does not write storage."""
 import argparse,hashlib,pathlib,struct,usb.core,usb.util,time
-p=argparse.ArgumentParser(description=__doc__);p.add_argument('--launch',action='store_true',required=True);p.add_argument('--trace-start-kernel',action='store_true');args=p.parse_args()
+p=argparse.ArgumentParser(description=__doc__);p.add_argument('--launch',action='store_true',required=True);g=p.add_mutually_exclusive_group();g.add_argument('--trace-start-kernel',action='store_true');g.add_argument('--trace',choices=('rest_init','kernel_init','setup_arch','init_IRQ','time_init','console_init','run_init_process'));args=p.parse_args()
+trace_name='start_kernel' if args.trace_start_kernel else args.trace
+trace_offsets={'start_kernel':0xfc0800,'rest_init':0x9b31ec,'kernel_init':0x9b32f0,'setup_arch':0xfc38a4,'init_IRQ':0xfc3230,'time_init':0xfc3e98,'console_init':0xfcefc0,'run_init_process':0x14360}
 root=pathlib.Path('/home/lacha/opt/mtkclient');image=(root/'mtkclient/payloads/pl.bin').read_bytes()
 assert hashlib.sha256(image).hexdigest()=='330de824646e1f49c4784e2f515fcbb1e47132ea7ecc8ceb034c6c4f42e665ed'
 assert 'Successfully loaded stage2' in (root/'recovery-ufi/plstage-ram-probe.log').read_text(errors='replace')
@@ -45,16 +47,21 @@ try:
   assert read(a,256)==ref[:256];off=(n-256)&~255;assert read(a+off,256)==ref[off:off+256]
  test=bytearray(old)
  for name,off,limit in (('el2-vectors',0,2048),('el3-vectors',0x800,2048),('start',0x1800,256),('el2',0x1c00,256),('el3-handler',0x1d00,256),('el3',0x1e00,1024),('el2-handler',0x2200,256)):
-  code=(out/'trace/handler.bin' if args.trace_start_kernel and name=='el3-handler' else out/(name+'.bin')).read_bytes();assert 0<len(code)<=limit;test[off:off+len(code)]=code
+  code=(out/'trace/handler.bin' if trace_name and name=='el3-handler' else out/(name+'.bin')).read_bytes();assert 0<len(code)<=limit;test[off:off+len(code)]=code
  test[0x1b00:0x1c00]=bytes(256)
- trace_original=None
+ trace_original={}
  launched=False
  try:
-  if args.trace_start_kernel:
-   trace_original=read(0x48fc0800,256);assert trace_original[:4]==bytes.fromhex("3f2303d5")
-   assert trace_original==pathlib.Path("build/sd-staging/KERNEL.BIN").read_bytes()[0xfc0800:0xfc0900]
-   trace_patch=bytes.fromhex("63ea09d4")+trace_original[4:];write(0x48fc0800,trace_patch);assert read(0x48fc0800,256)==trace_patch
-   print("START_KERNEL_TRACE_VERIFIED",hex(0x48fc0800),flush=True)
+  if trace_name:
+   ref=pathlib.Path('build/sd-staging/KERNEL.BIN').read_bytes()
+   for name,offset in ((trace_name,trace_offsets[trace_name]),('panic',0x15390)):
+    page=offset&~255;pos=offset-page;addr=0x48000000+page
+    original=read(addr,256);assert original==ref[page:page+256]
+    assert original[pos:pos+4]==bytes.fromhex('3f2303d5')
+    trace_original[addr]=original
+    patch=original[:pos]+bytes.fromhex('63ea09d4')+original[pos+4:]
+    write(addr,patch);assert read(addr,256)==patch
+    print('KERNEL_TRACE_VERIFIED',name,hex(0x48000000+offset),flush=True)
   padded=dt+bytes(16384-len(dt));write(0x4a200000,padded);assert read(0x4a200000,16384)==padded
   print('HANDOFF_DTB_VERIFIED',len(dt),hashlib.sha256(dt).hexdigest(),flush=True)
   write(BASE,test);assert read(BASE,SIZE)==test;guard();print('LINUX_SRAM_HANDOFF_VERIFIED',flush=True)
@@ -65,6 +72,6 @@ try:
  finally:
   if not launched:
    guard()
-   if trace_original is not None:write(0x48fc0800,trace_original);assert read(0x48fc0800,256)==trace_original
+   for addr,original in trace_original.items():write(addr,original);assert read(addr,256)==original
    write(BASE,old);assert read(BASE,SIZE)==old;write(0x4a200000,original_dt);assert read(0x4a200000,16384)==original_dt
 finally:usb.util.release_interface(x,iface);usb.util.dispose_resources(x)
