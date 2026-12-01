@@ -1,0 +1,28 @@
+#!/bin/sh
+export PATH=/bin:/sbin:/usr/bin:/usr/sbin
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t devtmpfs devtmpfs /dev
+mkdir -p /dev/pts /var/run
+mount -t devpts devpts /dev/pts
+ip link set lo up
+hostname openstick-mtk
+printf '\nOpenStick-MTK USB diagnostic Linux\n'
+uname -a
+if /sbin/usb-gadget; then
+    if [ -s /root/.ssh/authorized_keys ]; then
+        hostkey=/etc/dropbear/dropbear_ed25519_host_key
+        if [ -s "$hostkey" ] || /bin/dropbearkey -t ed25519 -f "$hostkey"; then
+            /bin/dropbearkey -y -f "$hostkey"
+            /bin/dropbear -E -j -k -r "$hostkey" -p 10.77.0.2:22 -P /var/run/dropbear.pid || echo 'Dropbear failed'
+        else
+            echo 'Host key generation failed; SSH disabled'
+        fi
+    else
+        echo 'SSH disabled: no authorized public key'
+    fi
+else
+    echo 'USB gadget unavailable; local console only'
+fi
+# The physical UART/boot console is the recovery console. No shell is attached to ACM.
+while :; do /bin/setsid /bin/cttyhack /bin/sh; sleep 1; done

@@ -40,3 +40,21 @@ Clock/regulator incremental build completed successfully (exit 0). Required cloc
 ## Experimental board description
 
 boards/ufi6735w-v1.1-diagnostic.dts inherits the MT6735M SoC description. Enables USB peripheral mode and UART0; secondary CPUs disabled. Candidate RAM range 0x40000000 + 256 MiB is inferred, not a verified usable memory map. PMIC wrapper and eMMC disabled in the DT pending board-level verification; regulator driver compiled but not exercised. SoC reserved memory entries inherited unchanged and require review. No board GPIO assignments invented. Build using cpp -nostdinc -undef -D__DTS__ -x assembler-with-cpp -I sources/linux/include -I sources/linux/arch/arm64/boot/dts/mediatek boards/ufi6735w-v1.1-diagnostic.dts followed by dtc -I dts -O dtb. DTC generated 14016-byte blob; two inherited warnings (GIC unit address and DSI address cells). fdtget confirms USB peripheral mode and candidate memory range. This is compile validation only, not a hardware-ready boot image. Do not flash this draft. No physical device writes.
+
+## USB initramfs and SSH userspace (2026-12-01)
+
+Dropbear 2025.89 source fetched from upstream, pinned locally by SHA256 0d1f7ca711cfc336dc8a85e672cab9cfd8223a02fe2da0a4a7aeb58c9e113634 (no independent signature verification). First cross build failed due to missing crypt(); corrected by disabling password and PAM authentication in localoptions.h. Static ARM64 multi-call binary (dropbear, dbclient, dropbearkey) built successfully. glibc static NSS warnings were emitted, but the minimal passwd/group/nsswitch configuration works in the guest.
+
+Reproduce from repository root (requires previously built BusyBox rootfs and ARM64 compiler):
+
+```sh
+scripts/build-dropbear-arm64.sh
+scripts/build-usb-initramfs.sh /path/to/ed25519.pub
+scripts/test-usb-userspace.sh
+```
+
+The local build used a dedicated ED25519 development key; private key stays outside the repository and image. Host key generated in RAM at boot, public fingerprint printed to console; verify it before connecting. Password authentication is compiled out, SSH forwarding disabled, listener bound to 10.77.0.2:22. No default gateway, no routing or radio startup. ACM function is configured but no unauthenticated shell attached to it; physical UART/boot console is a local recovery shell. Gadget uses example Linux composite USB IDs and local MAC addresses for one lab device, not allocated production IDs. USB power declaration is a provisional value, actual consumption not measured.
+
+Final compressed USB initramfs: 1802142 bytes, SHA256 011893c884e6a4144473ea3aa7265b5f620c83df9538f04cb146aff49ffc4f96 (local build, includes local authorized public key; not committed). QEMU 256 MiB loopback SSH test passed twice, including actual command execution on aarch64 and rejection of an unauthorized key with explicit authentication failure. No physical USB or board boot tested.
+
+Separate QEMU dummy-HCD config added in configs/qemu-usb-arm64.config. Build started in build/qemu-usb-kernel, log build/qemu-usb-kernel-build.log. After completion, scripts/test-usb-gadget.sh checks ECM and ACM enumeration and gadget IP inside a guest. Test is prepared but not yet run; this does not test MediaTek hardware or external network packet transfer. No flash writes.

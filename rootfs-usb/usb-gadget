@@ -1,0 +1,33 @@
+#!/bin/sh
+# Experimental lab gadget; use only on a directly attached development host.
+set -eu
+G=/sys/kernel/config/usb_gadget/openstick
+mountpoint -q /sys/kernel/config || mount -t configfs configfs /sys/kernel/config
+[ ! -d "$G" ] || { echo 'Gadget already exists; reboot before retrying' >&2; exit 1; }
+for attempt in $(seq 1 15); do
+    set -- /sys/class/udc/*
+    [ "$#" = 1 ] && [ -e "$1" ] && break
+    sleep 1
+done
+[ "$#" = 1 ] && [ -e "$1" ] || { echo 'Exactly one UDC required; none or multiple detected' >&2; exit 1; }
+udc=${1##*/}
+mkdir -p "$G"
+cd "$G"
+# Linux composite gadget example IDs, local lab use only; not allocated to project.
+echo 0x1d6b > idVendor
+echo 0x0104 > idProduct
+mkdir -p strings/0x409 configs/c.1/strings/0x409 functions/ecm.usb0 functions/acm.usb0
+printf '%s' OpenStick-MTK > strings/0x409/manufacturer
+printf '%s' 'USB Diagnostic' > strings/0x409/product
+printf '%s' 'ECM and ACM' > configs/c.1/strings/0x409/configuration
+echo 250 > configs/c.1/MaxPower
+# Locally administered unicast addresses, one development stick per host.
+echo 02:77:00:00:00:02 > functions/ecm.usb0/dev_addr
+echo 02:77:00:00:00:01 > functions/ecm.usb0/host_addr
+ln -s functions/ecm.usb0 configs/c.1/
+ln -s functions/acm.usb0 configs/c.1/
+printf '%s' "$udc" > UDC
+iface=$(cat functions/ecm.usb0/ifname)
+ip addr add 10.77.0.2/30 dev "$iface"
+ip link set "$iface" up
+printf 'OpenStick gadget ready: %s %s\n' "$udc" "$iface"
