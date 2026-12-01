@@ -1,6 +1,9 @@
 /* SPDX-License-Identifier: BSD-3-Clause */
 /* Returning AArch32 lab payload: MSDC1 SDHC read only, no eMMC/PMIC writes. */
 #include <stdint.h>
+#ifdef SD_FAT32
+#include "fat32-read.h"
+#endif
 #define R(o) (*(volatile uint32_t *)(0x11240000u+(o)))
 #define GPIO(a) (*(volatile uint32_t *)(a))
 #define LIMIT 2000000u
@@ -30,9 +33,21 @@ static int sector(uint32_t lba,volatile uint32_t *dst){
  }
  uint32_t st=wait_bits(0xc,0xd000);R(0xc)=st;return st==0x1000&&idle();
 }
+#ifdef SD_FAT32
+static int fat_sector(uint32_t lba,uint8_t *dst){
+ if(lba>=62333952u)return 0;RES[9]=lba;return sector(lba,(volatile uint32_t *)dst);
+}
+#endif
 static void delay(void){for(volatile unsigned i=0;i<2000000u;i++)__asm__ volatile("nop");}
-__attribute__((section(".text.entry"),used)) void entry(void){
+#ifdef SD_FAT32
+__attribute__((section(".text.main"),used))
+#else
+__attribute__((section(".text.entry"),used))
+#endif
+void entry(void){
+#ifndef SD_FAT32
  const uint32_t lbas[]={0,2048,2049,2054,2080,17312,32544};
+#endif
  RES[0]=0;RES[1]=0;RES[2]=0;RES[3]=0;RES[4]=0;RES[5]=0;RES[6]=0;
  uint32_t cfg=R(0),ien=R(0x10),sdc=R(0x30),blk=R(0x50);
  RES[7]=cfg;RES[8]=sdc;RES[9]=0;RES[10]=0;RES[11]=0;
@@ -45,12 +60,23 @@ __attribute__((section(".text.entry"),used)) void entry(void){
  RES[6]=RES[5];if((RES[6]&0xc0000000u)!=0xc0000000u){RES[1]=6;goto restore;}
  if(!cmd(2,0,2,0)||!cmd(3,0,1,0)){RES[1]=7;goto restore;}
  uint32_t rca=RES[5]&0xffff0000u;if(!rca||!cmd(7,rca,7,0)||!idle()){RES[1]=8;goto restore;}
+#ifdef SD_FAT32
+ { struct fat32 f;uint32_t scratch[128],first=0,size=0;uint8_t *b=(uint8_t *)scratch;
+ int status=fat_open(&f,fat_sector,b,62333952u);
+ if(!status){RES[12]=f.start;RES[13]=f.data;RES[14]=f.spc;RES[15]=f.root;status=fat_find(&f,fat_sector,b,"TEST    BIN",&first,&size);}
+ RES[16]=first;RES[17]=size;
+ if(!status)status=fat_load(&f,fat_sector,b,first,size,(uint8_t *)DATA,262144);
+ RES[18]=status;
+ if(!status){RES[2]=size;uint32_t h=0x811c9dc5u;volatile uint8_t *p=(volatile uint8_t *)DATA;for(uint32_t i=0;i<size;i++)h=(h^p[i])*0x01000193u;RES[11]=h;}
+ }
+#else
  for(unsigned i=0;i<7+SD_RUN_SECTORS;i++){
   uint32_t lba=i<7?lbas[i]:32544u+(i-7);RES[9]=lba;
   if(!sector(lba,DATA+i*128)){RES[1]=9;goto restore;}RES[2]=i+1;
  }
 { uint32_t hash=0x811c9dc5u;volatile uint8_t *p=(volatile uint8_t *)DATA;
  for(unsigned i=0;i<(7+SD_RUN_SECTORS)*512u;i++)hash=(hash^p[i])*0x01000193u;RES[11]=hash; }
+#endif
 restore:
  if(idle()){R(0x50)=blk;R(0x30)=sdc;R(0)=cfg;R(0x10)=ien;RES[10]=1;}else RES[10]=0;
 done:
