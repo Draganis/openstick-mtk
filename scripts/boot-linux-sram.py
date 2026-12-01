@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Volatile single-core Linux boot; expects USB disconnect, does not write storage."""
 import argparse,hashlib,pathlib,struct,usb.core,usb.util,time
-p=argparse.ArgumentParser(description=__doc__);p.add_argument('--launch',action='store_true',required=True);g=p.add_mutually_exclusive_group();g.add_argument('--trace-start-kernel',action='store_true');g.add_argument('--trace',choices=('rest_init','kernel_init','setup_arch','init_IRQ','time_init','console_init','run_init_process'));args=p.parse_args()
+p=argparse.ArgumentParser(description=__doc__);p.add_argument('--launch',action='store_true',required=True);g=p.add_mutually_exclusive_group();g.add_argument('--trace-start-kernel',action='store_true');g.add_argument('--trace',choices=('rest_init','kernel_init','kernel_init_freeable','do_one_initcall','setup_arch','init_IRQ','time_init','console_init','run_init_process'));args=p.parse_args()
 trace_name='start_kernel' if args.trace_start_kernel else args.trace
-trace_offsets={'start_kernel':0xfc0800,'rest_init':0x9b31ec,'kernel_init':0x9b32f0,'setup_arch':0xfc38a4,'init_IRQ':0xfc3230,'time_init':0xfc3e98,'console_init':0xfcefc0,'run_init_process':0x14360}
+trace_offsets={'start_kernel':0xfc0800,'rest_init':0x9b31ec,'kernel_init':0x9b32f0,'kernel_init_freeable':0xfc0fac,'do_one_initcall':0x240e4,'setup_arch':0xfc38a4,'init_IRQ':0xfc3230,'time_init':0xfc3e98,'console_init':0xfcefc0,'run_init_process':0x14360}
 root=pathlib.Path('/home/lacha/opt/mtkclient');image=(root/'mtkclient/payloads/pl.bin').read_bytes()
 assert hashlib.sha256(image).hexdigest()=='330de824646e1f49c4784e2f515fcbb1e47132ea7ecc8ceb034c6c4f42e665ed'
 assert 'Successfully loaded stage2' in (root/'recovery-ufi/plstage-ram-probe.log').read_text(errors='replace')
