@@ -26,3 +26,5 @@ Build using build/usb-lean-kernel as O= directory and the new config. Size compa
 ## MediaTek-only diagnostic profile
 
 2026-12-01: configs/mt6735-diagnostic.config derives from usb-lean-arm64.config. All other ARM64 platform selections from arch/arm64/Kconfig.platforms disabled. Disable ACPI, EFI, NUMA, hibernation, kexec, crash dump, PCI, display, sound, multimedia, USB host controllers, USB storage and ATA/SCSI/UFS. Optimize for size (-Os). Keep MT6735 pinctrl, PMIC wrapper, UART, MediaTek USB peripheral controller/PHY, ECM and ACM, MMC_MTK, networking and initramfs. This is a MediaTek-family diagnostic configuration, not yet a complete board port. Future radio work may require additional options. The previous builds remain separate. No hardware writes or hardware validation.
+
+Lean build completed 2026-12-01 13:40 CET, exit 0. Uncompressed ARM64 Image: 41419264 bytes versus 42785280 bytes for original USB profile (3.19% smaller). SHA256: fcc2634e6ccd968077810e67eb02e0114351e802d9fd1fd134c9cda0d179dd70. Hardware boot remains untested. Next build: MediaTek-only diagnostic profile.
