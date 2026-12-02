@@ -170,3 +170,7 @@ Included stp_full.h in lab_consys_start and its build script. Explicit stp_selft
 ### Experimental native full-mode probe (2026-12-02)
 
 Added full_probe=1 (requires start_cpu/query, mutually exclusive with reference_patch and offline selftest). Mandatory default options query and set options use exact vendor WMT events, then 10ms transition delay, full-mode query with CRC/sequence/ACK handling, followed by three vendor DLM commands. Short-frame bounded TX/RX, strict exact replies and existing rollback. No retry or asynchronous event support. Existing mandatory patch path unchanged. ARM64 build SHA256 95ea5c554e0692323dc6d307e07ae10644e2ca3776bf2a4b9150e824b4fe555d; host session and patch simulation regressions pass. Native full-mode probe not executed on hardware; MCU clock and full-mode patch download not implemented in this change.
+
+### Full-mode live test preflight (2026-12-02)
+
+Added full test selector. First invocation exited 2 before staging because kallsyms symbol/module separator is a tab; fixed whitespace matching and verified exported ABI and window 0x4e000000. Live kernel aarch64, SD mounted RO, only mmc0/mmcblk0 registered, eMMC overlay absent. Existing eMMC RO prerequisite cannot be verified; no module staged or full-mode commands sent. Keep prerequisite unchanged pending explicit qualification of absent eMMC case.
