@@ -174,3 +174,7 @@ Added full_probe=1 (requires start_cpu/query, mutually exclusive with reference_
 ### Full-mode live test preflight (2026-12-02)
 
 Added full test selector. First invocation exited 2 before staging because kallsyms symbol/module separator is a tab; fixed whitespace matching and verified exported ABI and window 0x4e000000. Live kernel aarch64, SD mounted RO, only mmc0/mmcblk0 registered, eMMC overlay absent. Existing eMMC RO prerequisite cannot be verified; no module staged or full-mode commands sent. Keep prerequisite unchanged pending explicit qualification of absent eMMC case.
+
+### Native full-mode probe live attempt (2026-12-02)
+
+Qualified absent eMMC case: DT /soc/mmc@11230000 disabled, only SD controller 11240000 bound, mmcblk0 type SD, no mmc1 or eMMC overlay. Updated preflight to accept this case or existing RO eMMC. Full test staged hash-checked module and ran. EMI/clock/CPU reset sequence passed; first mandatory HCR query timed out, TX26/26 RX0, before any full-mode or DLM command. Prior reference patch timeout remains in same boot log. Rollback ret=-110 VCN18=0100; reset 8000, remap/MPU zero, SPM req 60015830, buffer zero, USB configured. Log build/requalify/full-mode-live.log. Cause not proven; fresh boot qualification needed before retry. No persistent media writes.
