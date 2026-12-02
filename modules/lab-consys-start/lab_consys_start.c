@@ -132,23 +132,23 @@ static int full_exchange(void __iomem *bt,struct stp_session *s,
  const u8 *cmd,unsigned int cn,const u8 *evt,unsigned int en)
 {
  u8 tx[1011],rx[128],ack[4];
- unsigned int n=0,target=0,len;bool got=false;
+ unsigned int n=0,target=0,len,total=0,frames=0;bool got=false;
  struct stp_full_frame f;int r;ktime_t until;
  r=stp_session_send(s,tx,sizeof(tx),cmd,cn);if(r<0)return r;
- r=full_write(bt,tx,r);if(r)return r;
+ r=full_write(bt,tx,r);if(r){pr_err("openstick STP TX failed opcode=%02x ret=%d\n",cmd[1],r);return r;}
  until=ktime_add_ms(ktime_get(),1500);
  while(ktime_before(ktime_get(),until)){
   if(!(readl(bt+0x14)&1)){usleep_range(50,100);continue;}
   if(n>=sizeof(rx))return -EOVERFLOW;
-  rx[n++]=readl(bt)&255;
+  rx[n++]=readl(bt)&255;total++;
   if(n==4){
    len=((rx[1]&15)<<8)|rx[2];target=len?len+6:4;
    if(target>sizeof(rx))return -EOVERFLOW;
   }
   if(target&&n==target){
-   r=stp_session_receive(s,rx,n,&f);if(r<0)return r;
+   frames++;r=stp_session_receive(s,rx,n,&f);if(r<0){pr_err("openstick STP decode failed opcode=%02x ret=%d frame=%u bytes=%u tx=%u rx=%u pending=%u\n",cmd[1],r,frames,n,s->tx,s->rx,s->pending);return r;}
    if(r==1){
-    if(got||f.len!=en||memcmp(f.payload,evt,en))return -EPROTO;
+    if(got||f.len!=en||memcmp(f.payload,evt,en)){pr_err("openstick STP unexpected event opcode=%02x len=%u expected=%u duplicate=%u\n",cmd[1],f.len,en,got);return -EPROTO;}
     r=stp_session_ack(s,ack,sizeof(ack));if(r<0)return r;
     r=full_write(bt,ack,r);if(r)return r;
     got=true;
@@ -157,6 +157,7 @@ static int full_exchange(void __iomem *bt,struct stp_session *s,
    n=target=0;
   }
  }
+ pr_err("openstick STP timeout opcode=%02x bytes=%u frames=%u partial=%u target=%u event=%u tx=%u rx=%u pending=%u\n",cmd[1],total,frames,n,target,got,s->tx,s->rx,s->pending);
  return -ETIMEDOUT;
 }
 static int btif_full_probe(void __iomem *bt,struct stp_session *s)
