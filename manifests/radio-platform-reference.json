@@ -80,6 +80,16 @@
       "path": "drivers/misc/mediatek/eccci/mt6735/modem_reg_base.h",
       "git_blob": "6a15f6dc513847c94721c53600439c121f957730",
       "sha256": "5999ed79812a89b64730e80edcdc8d9af54bb3532ca8e4a20327344b84cb5a08"
+    },
+    {
+      "path": "drivers/misc/mediatek/include/mt-plat/mt6735/include/mach/upmu_hw.h",
+      "git_blob": "a48a5c579ac43acec68ad072f16fccfea8ed4740",
+      "sha256": "6f596e7b1e6bedabd9c6bf8ea2288ca067a23951fbb75a37ce0c0eea7c5a7592"
+    },
+    {
+      "path": "drivers/misc/mediatek/power/mt6735/pmic.h",
+      "git_blob": "dbddf3272800721a00e10dad7adb6fb9d9d4327b",
+      "sha256": "eb4a03a8ed1299a0ee4c8688a997958548ac7038d2e57042597b5ffca4b50d8d"
     }
   ]
 }

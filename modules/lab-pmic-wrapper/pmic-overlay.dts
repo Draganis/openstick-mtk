@@ -1,0 +1,17 @@
+// SPDX-License-Identifier: BSD-3-Clause
+/dts-v1/;
+/plugin/;
+/ {
+    fragment@0 {
+        target-path = "/soc/pwrap@10001000";
+        __overlay__ {
+            status = "okay";
+            // Wrapper uses the compatible to select its bus protocol.
+            // Do not bind the MFD or guess an external PMIC IRQ.
+            pmic {
+                compatible = "mediatek,mt6328";
+                status = "disabled";
+            };
+        };
+    };
+};
