@@ -1,0 +1,168 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/* First bounded WMT read-only exchange, using dedicated live EMI allocation. */
+#include <linux/module.h>
+#include <linux/of.h>
+#include <linux/of_platform.h>
+#include <linux/platform_device.h>
+#include <linux/mfd/syscon.h>
+#include <linux/regmap.h>
+#include <linux/regulator/consumer.h>
+#include <linux/mfd/mt6328/registers.h>
+#include <linux/delay.h>
+#include <linux/iopoll.h>
+#include <linux/io.h>
+#include <linux/ioport.h>
+#include <linux/ktime.h>
+#include <linux/unaligned.h>
+static bool query;
+module_param(query,bool,0400);
+static bool wake;
+module_param(wake,bool,0400);
+static bool sample_pc;
+module_param(sample_pc,bool,0400);
+/* This exact boot's allocator result, confirmed via its read-only sysfs parameter.
+ * Do not use this lab binary after reboot or with any other allocation. */
+#define WINDOW 0x4e000000U
+static int btif_wakeup(void __iomem *bt)
+{
+ static const u8 expected[]={0x80,0x40,6,0,2,3,2,0,0,3,0,0};
+ u8 rx[128];unsigned int n=0;ktime_t until;
+ /* Vendor MT6735 BTIF wake: active-low pulse, then deassert high. */
+ writel(0,bt+0x64);usleep_range(64,96);writel(1,bt+0x64);wmb();
+ until=ktime_add_ms(ktime_get(),1500);
+ do{
+  if(readl(bt+0x14)&1){if(n==sizeof(rx))return -EOVERFLOW;rx[n++]=readl(bt)&0xff;
+   if(n>=sizeof(expected)&&!memcmp(rx+n-sizeof(expected),expected,sizeof(expected))){print_hex_dump(KERN_INFO,"openstick WMT wake RX ",DUMP_PREFIX_NONE,16,1,rx,n,false);return 0;}
+  }else usleep_range(50,100);
+ }while(ktime_before(ktime_get(),until));
+ print_hex_dump(KERN_INFO,"openstick WMT wake timeout ",DUMP_PREFIX_NONE,16,1,rx,n,false);
+ pr_info("openstick WMT wake timeout bytes=%u\n",n);return -ETIMEDOUT;
+}
+static int btif_exchange(void __iomem *bt, u32 addr, u32 *answer)
+{
+ u8 tx[]={0x80,0x40,0x14,0,1,8,0x10,0,2,1,0,1,0,0,0,0,0,0,0,0,0xff,0xff,0,0,0,0};
+ u8 rx[128];unsigned int v,n=0,i,len,pos;int ret;ktime_t until;
+ if(addr!=0x80000008&&addr!=0x80000000&&addr!=0x80000004)return -EINVAL;
+ put_unaligned_le32(addr,tx+12);
+ if(readl(bt+0x60)&BIT(7))return -EIO;
+ if((readl(bt+0x14)&0x61)!=0x60)return -EBUSY;
+ for(i=0;i<sizeof(tx);i++){
+  ret=readl_poll_timeout(bt+0x14,v,v&BIT(5),20,20000);if(ret)goto tx_fail;
+  writeb(tx[i],bt);wmb();
+ }
+ ret=readl_poll_timeout(bt+0x14,v,v&BIT(6),20,100000);if(ret)goto tx_fail;
+ pr_info("openstick WMT TX address=%08x bytes=%u\n",addr,i);
+ until=ktime_add_ms(ktime_get(),1500);
+ do {
+  if(readl(bt+0x14)&BIT(0)){
+   if(n>=sizeof(rx))return -EOVERFLOW;
+   rx[n++]=readl(bt)&0xff;
+  } else usleep_range(50,100);
+  /* A complete matching frame may arrive after an asynchronous wakeup. */
+  for(pos=0;pos+6<=n;){
+   if(rx[pos]!=0x80||rx[pos+1]!=0x40||rx[pos+3]!=0)break;
+   len=rx[pos+2];if(pos+len+6>n)break;
+   if(len==16&&rx[pos+4]==2&&rx[pos+5]==8&&rx[pos+8]==0&&rx[pos+11]==1&&get_unaligned_le32(rx+pos+12)==addr&&rx[pos+20]==0&&rx[pos+21]==0){
+    *answer=get_unaligned_le32(rx+pos+16);
+    print_hex_dump(KERN_INFO,"openstick WMT RX ",DUMP_PREFIX_NONE,16,1,rx,n,false);
+    pr_info("openstick WMT MATCH address=%08x value=%08x\n",addr,*answer);return 0;
+   }
+   pos+=len+6;
+  }
+ }while(ktime_before(ktime_get(),until));
+ print_hex_dump(KERN_INFO,"openstick WMT RX timeout ",DUMP_PREFIX_NONE,16,1,rx,n,false);
+ pr_info("openstick WMT timeout addr=%08x received=%u LSR=%08x\n",addr,n,readl(bt+0x14));return -ETIMEDOUT;
+tx_fail:pr_err("openstick WMT TX failure after %u bytes ret=%d\n",i,ret);return ret;
+}
+#define REQ 0x014
+#define PCM13 0x3b4
+#define BUF 0x614
+#define REQ_BIT BIT(17)
+#define ACK_BIT BIT(5)
+#define CONN_BIT BIT(0)
+static int __init lab_init(void)
+{
+ struct regmap *spm,*infra,*pmic;struct device_node *np;struct platform_device *pdev;struct regulator *rail;
+ unsigned int r,b,v,p1,p2,pc,protect,gate,rail0,rail1=0,mode,sd0,sd1,ack0;int ret,t,i;bool enabled=false,req=false,buf=false,mapped=false,mpu=false;
+ void __iomem *emi=NULL,*bt=NULL;struct device *allocation;u32 hcr,hvr,fvr;
+ if(!of_machine_is_compatible("hilan,ufi6735w-v1.1"))return -ENODEV;
+ allocation=bus_find_device_by_name(&platform_bus_type,NULL,"openstick-consys-emi-lab");if(!allocation)return -ENODEV;put_device(allocation);
+ spm=syscon_regmap_lookup_by_compatible("mediatek,mt6735-scpsys");if(IS_ERR(spm))return PTR_ERR(spm);
+ infra=syscon_regmap_lookup_by_compatible("mediatek,mt6735-infracfg");if(IS_ERR(infra))return PTR_ERR(infra);
+ np=of_find_node_by_path("/soc/pwrap@10001000");if(!np)return -ENODEV;pdev=of_find_device_by_node(np);of_node_put(np);if(!pdev)return -ENODEV;
+ pmic=dev_get_regmap(&pdev->dev,NULL);if(!pmic){ret=-ENODEV;goto put;}
+#define RD(m,o,x) do {ret=regmap_read(m,o,&x);if(ret)goto put;}while(0)
+ RD(spm,0x0,v);if(v!=1){ret=-EINVAL;goto put;}
+ RD(spm,REQ,r);RD(spm,BUF,b);RD(spm,PCM13,ack0);RD(spm,0x60c,p1);RD(spm,0x610,p2);RD(spm,0x280,pc);RD(infra,0x228,protect);RD(infra,0x48,gate);
+ RD(pmic,MT6328_VCN18_CON0,rail0);RD(pmic,MT6328_VCN28_CON0,mode);RD(pmic,MT6328_VMC_CON0,sd0);RD(pmic,MT6328_VMCH_CON0,sd1);
+ pr_info("openstick CONN clock pre req=%08x buf=%08x pcm13=%08x rail=%04x vcn28=%04x\n",r,b,ack0,rail0,mode);
+ if(r!=0x60015830||b!=0||pc!=0xd||(p1&3)!=3||(p2&3)!=3||(protect&0x104)||(gate&BIT(15))||rail0!=0x100||mode!=0x100||sd0!=0xc102||sd1!=0xc102){ret=-EINVAL;goto put;}
+ rail=regulator_get(NULL,"openstick-vcn18-lab");if(IS_ERR(rail)){ret=PTR_ERR(rail);goto put;}
+ if(regulator_is_enabled(rail)!=0||regulator_get_voltage(rail)!=1800000){ret=-EINVAL;goto release;}
+ /* All eight legacy MPU regions/permission halves are expected unprogrammed.
+  * Do not touch other regions, global controls, violation state or IRQs. */
+ emi=ioremap(0x10203000,0x1000);if(!emi){ret=-ENOMEM;goto release;}
+ for(i=0x160;i<=0x198;i+=8)if(readl(emi+i)){ret=-EBUSY;goto rollback;}
+ for(i=0x1a0;i<=0x1bc;i+=4)if(readl(emi+i)){ret=-EBUSY;goto rollback;}
+ ret=regmap_read(infra,0x320,&v);if(ret||v){ret=ret?:-EBUSY;goto rollback;}
+ /* MT6735M vendor region6: 64KiB units relative to 0x40000000.
+  * d3 forbidden, d2 allowed, d1 forbidden, d0 allowed. Region7 zero. */
+ mpu=true;writel(0x0e000e0f,emi+0x190);writel(0x00000a28,emi+0x1b8);
+ if(readl(emi+0x190)!=0x0e000e0f||readl(emi+0x1b8)!=0xa28){ret=-EIO;goto rollback;}
+ mapped=true;ret=regmap_write(infra,0x320,0x1000|(WINDOW>>20));if(ret)goto rollback;
+ ret=regmap_read(infra,0x320,&v);if(ret||v!=0x14e0){ret=ret?:-EIO;goto rollback;}
+ pr_info("openstick EMI region6=%08x permissions=%08x remap=%08x\n",readl(emi+0x190),readl(emi+0x1b8),v);
+ ret=regulator_enable(rail);if(ret)goto rollback;enabled=true;usleep_range(200,400);
+ ret=regmap_read(pmic,MT6328_VCN18_CON0,&v);if(ret||((v&0x8002)!=0x8002)){ret=ret?:-EIO;goto rollback;}
+ req=true;ret=regmap_update_bits(spm,REQ,REQ_BIT,REQ_BIT);if(ret)goto rollback;
+ ret=regmap_read(spm,REQ,&v);if(ret||v!=(r|REQ_BIT)){ret=ret?:-EIO;goto rollback;}
+ usleep_range(3000,3500);
+ ret=regmap_read_poll_timeout(spm,PCM13,v,v&ACK_BIT,1000,12000);if(ret)goto rollback;
+ pr_info("openstick CONN clock request readback=%08x pcm13=%08x (initial ack=%d)\n", (unsigned int)(r|REQ_BIT),v,!!(ack0&ACK_BIT));
+ buf=true;ret=regmap_update_bits(spm,BUF,CONN_BIT,CONN_BIT);if(ret)goto rollback;
+ ret=regmap_read(spm,BUF,&v);if(ret||v!=(b|CONN_BIT)){ret=ret?:-EIO;goto rollback;}
+ pr_info("openstick CONN clock buffer readback=%08x\n",v);msleep(20);
+ {
+  void __iomem *idreg=ioremap(0x18070000,0x200);if(!idreg){ret=-ENOMEM;goto rollback;}
+  v=readl(idreg+8);if(v!=0x335){iounmap(idreg);ret=-ENODEV;goto rollback;}
+  if(sample_pc){
+   pr_info("openstick CONN ACR=%08x DELSEL=%08x\n",readl(idreg+0x110),readl(idreg+0x114));
+   for(i=0;i<16;i++){pr_info("openstick CONN CPUPCR sample=%d value=%08x\n",i,readl(idreg+0x160));usleep_range(1000,1500);}
+  }
+  iounmap(idreg);
+ }
+ if(query){
+  if(!request_mem_region(0x1100c000,0x1000,"openstick-wmt-query")){ret=-EBUSY;goto rollback;}
+  bt=ioremap(0x1100c000,0x1000);if(!bt){release_mem_region(0x1100c000,0x1000);ret=-ENOMEM;goto rollback;}
+  if(readl(bt+4)||readl(bt+0xc)||readl(bt+0x48)||readl(bt+0x4c)||readl(bt+0x60)!=0x5a||readl(bt+0x6c)!=3){ret=-EBUSY;goto rollback;}
+  /* Capture pending data separately rather than confuse it with replies. */
+  for(i=0;i<128&&(readl(bt+0x14)&1);i++){v=readl(bt)&0xff;pr_info("openstick WMT preexisting byte=%02x\n",v);}
+  if(wake){ret=btif_wakeup(bt);if(ret)goto rollback;}
+  ret=btif_exchange(bt,0x80000008,&hcr);if(ret)goto rollback;
+  if((hcr&0xffff)!=0x335){ret=-EIO;goto rollback;}
+  ret=btif_exchange(bt,0x80000000,&hvr);if(ret)goto rollback;
+  ret=btif_exchange(bt,0x80000004,&fvr);if(ret)goto rollback;
+  pr_info("openstick WMT VERSIONS HCR=%08x HVR=%08x FVR=%08x\n",hcr,hvr,fvr);
+ }
+rollback:
+ if(bt){iounmap(bt);release_mem_region(0x1100c000,0x1000);}
+ if(buf){t=regmap_update_bits(spm,BUF,CONN_BIT,b&CONN_BIT);if(t)ret=t;}
+ if(req){t=regmap_update_bits(spm,REQ,REQ_BIT,r&REQ_BIT);if(t)ret=t;}
+ if(enabled){t=regulator_disable(rail);if(t)ret=t;}
+ msleep(20);
+ if(mapped){t=regmap_write(infra,0x320,0);if(t)ret=t;t=regmap_read(infra,0x320,&v);if(t||v)ret=-EIO;}
+ if(mpu){writel(0,emi+0x1b8);writel(0,emi+0x190);if(readl(emi+0x1b8)||readl(emi+0x190))ret=-EIO;}
+ if(emi)iounmap(emi);
+ t=regmap_read(spm,REQ,&v);if(t||v!=r)ret=-EIO;
+ t=regmap_read(spm,BUF,&v);if(t||v!=b)ret=-EIO;
+ t=regmap_read(pmic,MT6328_VCN18_CON0,&rail1);if(t||rail1!=rail0)ret=-EIO;
+ t=regmap_read(pmic,MT6328_VCN28_CON0,&v);if(t||v!=mode)ret=-EIO;
+ t=regmap_read(pmic,MT6328_VMC_CON0,&v);if(t||v!=sd0)ret=-EIO;
+ t=regmap_read(pmic,MT6328_VMCH_CON0,&v);if(t||v!=sd1)ret=-EIO;
+ pr_info("openstick CONN clock rollback ret=%d VCN18=%04x\n",ret,rail1);
+release:regulator_put(rail);
+put:put_device(&pdev->dev);return ret;
+#undef RD
+}
+static void __exit lab_exit(void){}
+module_init(lab_init);module_exit(lab_exit);MODULE_LICENSE("GPL");MODULE_DESCRIPTION("OpenStick guarded EMI and WMT read-only query");

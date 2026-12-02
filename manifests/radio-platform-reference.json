@@ -240,6 +240,26 @@
       "path": "drivers/misc/mediatek/connectivity/common/conn_soc/include/stp_exp.h",
       "git_blob": "b1b5285638f966ff194db2948371a892b75d234e",
       "sha256": "f219bd5c3a1392e6459a8f5456faf4e15e498be8a415e893c74378725c5d10e6"
+    },
+    {
+      "path": "drivers/misc/mediatek/emi_mpu/mt6735/emi_mpu.c",
+      "git_blob": "18574771f904b51f1f97cc8d85ace3b044c1344b",
+      "sha256": "178581674f54b5df4c69002eaacb9fbd8cc245457ff469481afa72a5f88c54c1"
+    },
+    {
+      "path": "drivers/misc/mediatek/include/mt-plat/mt6735/include/mach/emi_mpu.h",
+      "git_blob": "7921605a81addb993dae8603ed2af8070b92c8b5",
+      "sha256": "a78518223033a334f7b1de907efc1b1e745a977713ec4380fb1590a5aa302e7c"
+    },
+    {
+      "path": "drivers/misc/mediatek/emi_bwl/mt6735/emi_bwl.c",
+      "git_blob": "144c6aa7d2a0c07311fbecc384a4bfbf675671a0",
+      "sha256": "54a202150cdac0512fab9db46059f7a8d42dc69c1def80b18c4d3c5e85a10a82"
+    },
+    {
+      "path": "drivers/misc/mediatek/include/mt-plat/mt6735/include/mach/emi_bwl.h",
+      "git_blob": "630193c743bc33c4569f5e9c15fb0a2c32ce3bdc",
+      "sha256": "db518b06950af30251cef8ab2f0f3e02bdf4ae4c9d9477697c936a8dde1bb575"
     }
   ]
 }
