@@ -1,0 +1,85 @@
+{
+  "revision": "fd56f2dfa7b44175599189a56b057a51cfebcc1d",
+  "files": [
+    {
+      "path": "arch/arm64/boot/dts/mt6735.dtsi",
+      "git_blob": "a23736ee2ab6260abd9ff363ee9272758301f8d5",
+      "sha256": "222c366a794016f8fa11ce94f4af3276ad36d842dfd7b65bb8e06f36673ee4d6"
+    },
+    {
+      "path": "arch/arm64/boot/dts/mt6735m.dtsi",
+      "git_blob": "3b5844c261b578b12a3f8d7390da9badf9d8a40b",
+      "sha256": "c6ad2b1e4f1a9fbd6fb0f2d4bdc70bf4560e644f3e287bea85047476d100b7ef"
+    },
+    {
+      "path": "drivers/misc/mediatek/connectivity/common/conn_soc/mt6735/Makefile",
+      "git_blob": "b28da785ed2775b828817eaba4e6fc3e1f7a9707",
+      "sha256": "90a094e6b3f15d8fe8505b71b751ed22e6923efac373a9e4d846f84eff01d812"
+    },
+    {
+      "path": "drivers/misc/mediatek/connectivity/common/conn_soc/mt6735/include/mtk_wcn_consys_hw.h",
+      "git_blob": "89ffdaf6cf3c5f9abcc85d6f2f16d4709e0a6f6a",
+      "sha256": "4a4c7fe7b37054957ba57122ed893cdb67598d525c1b21486cfd2008d749799b"
+    },
+    {
+      "path": "drivers/misc/mediatek/connectivity/common/conn_soc/mt6735/mtk_wcn_consys_hw.c",
+      "git_blob": "1cd15b14d11f74a99dd6335d41f745e11dc86750",
+      "sha256": "ee30e0fc918b641c642e55702cb1463c4273f3af376df08b4c9e73aceeae8af7"
+    },
+    {
+      "path": "drivers/misc/mediatek/connectivity/common/conn_soc/mt6735/wmt_plat_alps.c",
+      "git_blob": "523391e5cd8bd2325c27eeaeee3179e0dd776586",
+      "sha256": "0d89f31cc93f4223edebede713a0e1ba87e380eb9a09365d5bf3b22b03d22aa0"
+    },
+    {
+      "path": "drivers/misc/mediatek/eccci/mt6735/Makefile",
+      "git_blob": "4e90dab671171aef7a9987826dca0a3d3da5a7c4",
+      "sha256": "338f9efc1a05d620295772d42fb9b8d4ba1afdd620d102c55a011bfc149b1f6c"
+    },
+    {
+      "path": "drivers/misc/mediatek/eccci/mt6735/ccci_config.h",
+      "git_blob": "46edd96df94fd3e1965b4c65c07e9b4cf26cf980",
+      "sha256": "55e81e448c949ef807f7af8eb0dc3b31f7867b7b0229725397a5d91d484f04d0"
+    },
+    {
+      "path": "drivers/misc/mediatek/eccci/mt6735/ccci_platform.c",
+      "git_blob": "f7d2815061f79e427175e6cb9a9a394d08adc223",
+      "sha256": "0d870a5b78b77d1a9323ecf45dc6cf532456774192a92b515e112c6638e401f1"
+    },
+    {
+      "path": "drivers/misc/mediatek/eccci/mt6735/ccci_platform.h",
+      "git_blob": "3c4ead6bbd4071fadfb02cf8c0f067469fe40636",
+      "sha256": "21a4d538efea4e6d021fb9ac6db499e924fe5e46be1c60affb61c96a2d2fe4ab"
+    },
+    {
+      "path": "drivers/misc/mediatek/eccci/mt6735/ccif_c2k_platform.c",
+      "git_blob": "ae5cd0f9f7dde0660c2485438e18a28965771836",
+      "sha256": "a2f7d662a4d718bf8417c09f5ea7db7cf6c7de49ed3d871cf7c08c88aec2f3b8"
+    },
+    {
+      "path": "drivers/misc/mediatek/eccci/mt6735/ccif_c2k_platform.h",
+      "git_blob": "2f49bb2c06bf04185d400d696fb48b977996fe58",
+      "sha256": "7a8d9e8350454ca01b075fce7c2f74d84c807df5f5ee355ca1b99d07ea77dc0e"
+    },
+    {
+      "path": "drivers/misc/mediatek/eccci/mt6735/cldma_platform.c",
+      "git_blob": "a5882d6861a320a5cf44671ae361b037e20c9ba3",
+      "sha256": "28c70a3d0a5f8aa3836138e013102e0d93d65baf891808f1110543503c90cc16"
+    },
+    {
+      "path": "drivers/misc/mediatek/eccci/mt6735/cldma_platform.h",
+      "git_blob": "e4fd1118459c9534a92613439e8dbc758593e608",
+      "sha256": "43a28122518f6cd74f81f2bc2ec87efda71a1dbf55ede92170dabfdff944f441"
+    },
+    {
+      "path": "drivers/misc/mediatek/eccci/mt6735/cldma_reg.h",
+      "git_blob": "55829da28b10494b9e9a4cec1ad67a2792dc6e45",
+      "sha256": "8d5717600466d0235d6681359a4096298500909539ae784473f8817487a2060f"
+    },
+    {
+      "path": "drivers/misc/mediatek/eccci/mt6735/modem_reg_base.h",
+      "git_blob": "6a15f6dc513847c94721c53600439c121f957730",
+      "sha256": "5999ed79812a89b64730e80edcdc8d9af54bb3532ca8e4a20327344b84cb5a08"
+    }
+  ]
+}

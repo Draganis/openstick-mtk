@@ -11,3 +11,5 @@ External repository: https://github.com/orangepi-xunlong/OrangePi4G-iot_external
 Pinned revision: 4c8d5d5fc21dfcfd44b63951843326f445bd870c
 Five WLAN/connectivity reference files downloaded into build/vendor-reference/firmware. All five match the Git blob hashes in the external repository tree. SHA256 manifest: manifests/orangepi-radio-reference.sha256.
 wmt_loader is ARM32 EABI5 hard-float, dynamically linked against libc.so.6 and ld-linux-armhf.so.3. ARM64 userspace alone is insufficient. Board-specific WMT configuration and radio calibration are not verified; do not assume reference configuration is suitable for the UFI board. LTE modem/DSP candidates are listed in build/vendor-external-tree.json but have not been downloaded or tested. No radio firmware loaded, no flash modifications.
+
+See [live radio bring-up](radio-bringup.md) for verified AP/PMIC register state and native ARMHF results.
