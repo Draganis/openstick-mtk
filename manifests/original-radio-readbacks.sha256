@@ -1,0 +1,7 @@
+# Local-only original-device file readbacks, not a firmware authenticity or execution approval.
+# Identical complete reads, no observed DE AD AD DE markers.
+d736b4c7e0eb6235d72a2b61f2e6756c1e90bbde61ba2babfd1905d743dba8c9  build/original-radio/pass1/WMT_SOC.cfg
+7f6fb63905b86e90deb324068a441742e9df831c9cfdf5f1ab7ae888fbbb3210  build/original-radio/pass1/ROMv2_lm_patch_1_1_hdr.bin
+06bb5ec5ce1c7187566d023f2cf96d688e7a4f50c09afab390fda37caadee785  build/original-radio/pass1/wmt_loader
+03ec11cb05140907213cdfca84d7854c8a6324c7f29b11a24ad4bf5466097eb2  build/original-radio/pass3/WIFI_RAM_CODE_6735
+03ec11cb05140907213cdfca84d7854c8a6324c7f29b11a24ad4bf5466097eb2  build/original-radio/pass4/WIFI_RAM_CODE_6735

@@ -1,0 +1,23 @@
+// SPDX-License-Identifier: BSD-3-Clause
+/dts-v1/;
+/plugin/;
+/ {
+ fragment@0 { target-path = "/"; __overlay__ {
+  lab_emmc_vmmc: regulator-openstick-emmc-lab {
+   compatible = "regulator-fixed";
+   regulator-name = "openstick-emmc-prepowered";
+   regulator-min-microvolt = <3000000>;
+   regulator-max-microvolt = <3000000>;
+   regulator-always-on;
+  };
+ }; };
+ fragment@1 { target-path = "/soc/mmc@11230000"; __overlay__ {
+  status = "okay";
+  vmmc-supply = <&lab_emmc_vmmc>;
+  bus-width = <1>;
+  max-frequency = <12000000>;
+  non-removable;
+  no-sd;
+  no-sdio;
+ }; };
+};

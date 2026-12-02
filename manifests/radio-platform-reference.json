@@ -90,6 +90,36 @@
       "path": "drivers/misc/mediatek/power/mt6735/pmic.h",
       "git_blob": "dbddf3272800721a00e10dad7adb6fb9d9d4327b",
       "sha256": "eb4a03a8ed1299a0ee4c8688a997958548ac7038d2e57042597b5ffca4b50d8d"
+    },
+    {
+      "path": "drivers/misc/mediatek/base/power/mt6735/mt_clkbuf_ctl.c",
+      "git_blob": "09b68a73361d48657d8e96a1c483b94f91bdabb6",
+      "sha256": "4a2e66b36c5d13fbf26ba350d038c062966536e8f3d4a4920fa88843d83e17d3"
+    },
+    {
+      "path": "drivers/misc/mediatek/base/power/mt6735/mt_clkbuf_ctl.h",
+      "git_blob": "156d3b71449dbcd8c34740a23f69d4770be260c7",
+      "sha256": "5a6fd611fae516a420e510a5738aebea196427712067d9d4fc24ddef12fe92d0"
+    },
+    {
+      "path": "drivers/misc/mediatek/connectivity/common/conn_soc/core/wmt_ic_soc.c",
+      "git_blob": "9549cd8c591a036cf0b9c5d5312cd762021b2f8c",
+      "sha256": "0524fe36e0b5fb63e416d9d4d948bd1b318ab2fe11509031a011a50d7484d6f1"
+    },
+    {
+      "path": "drivers/misc/mediatek/connectivity/common/conn_soc/core/wmt_conf.c",
+      "git_blob": "d56a14935531204307d80016fba6f2f5090f115e",
+      "sha256": "309cc53a19893a9cfe22e214ac65e473111eb6e54e0af15f445fa94200ddc450"
+    },
+    {
+      "path": "drivers/misc/mediatek/base/power/mt6735/mt_spm.h",
+      "git_blob": "c21ce6da841ae42a1b3c72a7c01387e3d36bc17e",
+      "sha256": "d8d990b2d73b16bc5cdb04886999ed6f3ab8d7a4ac5b151f4b081da125bac708"
+    },
+    {
+      "path": "drivers/misc/mediatek/base/power/mt6735/mt_spm_sleep.h",
+      "git_blob": "1d39d2cb17126144cdaff8f618f1d7f22236f03e",
+      "sha256": "d3df324a5f5e8e08d0f51a0d8875bf4e359466abf9a7b5f0404a961fd92bfc85"
     }
   ]
 }
