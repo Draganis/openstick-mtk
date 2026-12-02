@@ -34,3 +34,18 @@ assert (p/'count-initcall.bin').stat().st_size<=256
 assert (p/'count-el3.bin').stat().st_size<=1024
 print('COUNT_HANDLER_AND_VECTOR_BOUNDS_OK')
 PY
+
+# Deferred worker handler is larger than the original 256-byte slot.
+aarch64-linux-gnu-as -o "$p/count/deferred-count.o" payloads/sram-linux-deferred-count-a64.S
+aarch64-linux-gnu-objcopy -O binary -j .text "$p/count/deferred-count.o" "$p/count/deferred-count.bin"
+aarch64-linux-gnu-as -o "$p/count/deferred-vectors.o" payloads/sram-linux-deferred-vectors-a64.S
+aarch64-linux-gnu-ld -Ttext=0x21e000 -o "$p/count/deferred-vectors.elf" "$p/count/deferred-vectors.o"
+aarch64-linux-gnu-objcopy -O binary -j .text "$p/count/deferred-vectors.elf" "$p/count/deferred-vectors.bin"
+python3 - <<'PY2'
+import pathlib,struct
+p=pathlib.Path('build/linux-first-boot/count');b=(p/'deferred-vectors.bin').read_bytes();assert len(b)==2048
+for off in range(0,2048,128):
+ i=struct.unpack_from('<I',b,off)[0];assert i>>26==5 and off+(i&0x3ffffff)*4==0x1b00
+assert (p/'deferred-count.bin').stat().st_size<=512
+print('DEFERRED_HANDLER_AND_VECTOR_BOUNDS_OK')
+PY2

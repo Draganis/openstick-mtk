@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Read retained boot evidence from the exact lab UFI's BROM CDC serial port."""
 import argparse,pathlib,serial,struct
-p=argparse.ArgumentParser(description=__doc__);p.add_argument('--already-synced',action='store_true');g=p.add_mutually_exclusive_group();g.add_argument('--expect-start-kernel',action='store_true');g.add_argument('--expect-trace',choices=('rest_init','kernel_init','kernel_init_freeable','do_one_initcall','console_on_rootfs','deferred_probe_work_func','deferred_bus_probe','deferred_bus_return','deferred_first_flush_return','setup_arch','init_IRQ','time_init','console_init','run_init_process','panic'));p.add_argument("--expect-initcall-count",type=int);args=p.parse_args()
+p=argparse.ArgumentParser(description=__doc__);p.add_argument('--already-synced',action='store_true');g=p.add_mutually_exclusive_group();g.add_argument('--expect-start-kernel',action='store_true');g.add_argument('--expect-trace',choices=('rest_init','kernel_init','kernel_init_freeable','do_one_initcall','console_on_rootfs','deferred_probe_work_func','deferred_bus_probe','deferred_bus_return','deferred_first_flush_return','setup_arch','init_IRQ','time_init','console_init','run_init_process','panic'));p.add_argument("--expect-initcall-count",type=int);p.add_argument("--expect-deferred-count",type=int,choices=(2,3,4,5,6));p.add_argument("--expect-deferred-return",action="store_true");p.add_argument("--expect-worker-exit",action="store_true");args=p.parse_args()
 base=pathlib.Path('/sys/bus/usb/devices/1-2.3.2');assert (base/'idVendor').read_text().strip()=='0e8d' and (base/'idProduct').read_text().strip()=='0003'
 ttys=[x for x in pathlib.Path('/sys/class/tty').glob('ttyACM*') if '1-2.3.2:' in str(x.resolve())];assert len(ttys)==1
 with serial.Serial('/dev/'+ttys[0].name,115200,timeout=1,write_timeout=1,exclusive=True) as s:
@@ -33,3 +33,16 @@ with serial.Serial('/dev/'+ttys[0].name,115200,timeout=1,write_timeout=1,exclusi
   assert fn==struct.unpack_from('<Q',b,48)[0]
   symbols=[line.strip() for line in pathlib.Path('build/mt6735-diagnostic/System.map').read_text().splitlines() if line.startswith(f'{fn:016x} ')]
   print('INITCALL_COUNT',n,'TARGET',target,'FUNCTION',hex(fn),symbols)
+
+ if args.expect_deferred_count is not None:
+  assert struct.unpack_from('<QQ',b,32)==(0x5e004f53,0xffff8000805b92dc if args.expect_worker_exit else (0xffff8000805b9330 if args.expect_deferred_return else 0xffff8000805b932c))
+  c=rd(0x21f380,32);assert rd(0x21f380,32)==c
+  entered,returned,target=struct.unpack_from('<III',c);assert (target&0x7fffffff)==args.expect_deferred_count
+  if args.expect_worker_exit:assert 0<=entered==returned<target
+  else:assert entered==(target&0x7fffffff) and returned==entered-(0 if args.expect_deferred_return else 1)
+  assert bool(target&0x80000000)==args.expect_deferred_return
+  entries=struct.unpack_from('<6Q',c,32);returns=struct.unpack_from('<6Q',c,80)
+  assert entries[:returned]==returns[:returned]
+  if not args.expect_deferred_return and not args.expect_worker_exit:assert entries[entered-1]==struct.unpack_from('<Q',b,48)[0]
+  print('DEFERRED_PROBE_COUNTS',entered,returned,target)
+  for i in range(entered):print('DEFERRED_DEVICE_POINTER',i+1,hex(entries[i]),'returned',i<returned)
