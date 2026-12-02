@@ -14,6 +14,7 @@
 #include <linux/ioport.h>
 #include <linux/ktime.h>
 #include <linux/unaligned.h>
+#include "wmt_rx.h"
 static bool start_cpu;
 module_param(start_cpu,bool,0400);
 static bool query;
@@ -43,7 +44,7 @@ static int btif_wakeup(void __iomem *bt)
 static int btif_exchange(void __iomem *bt, u32 addr, u32 *answer)
 {
  u8 tx[]={0x80,0x40,0x14,0,1,8,0x10,0,2,1,0,1,0,0,0,0,0,0,0,0,0xff,0xff,0,0,0,0};
- u8 rx[128];unsigned int v,n=0,i,len,pos;int ret;ktime_t until;
+ struct wmt_rx rx={0};unsigned int v,i;int ret;ktime_t until;
  if(addr!=0x80000008&&addr!=0x80000000&&addr!=0x80000004)return -EINVAL;
  put_unaligned_le32(addr,tx+12);
  if(readl(bt+0x60)&BIT(7))return -EIO;
@@ -57,23 +58,20 @@ static int btif_exchange(void __iomem *bt, u32 addr, u32 *answer)
  until=ktime_add_ms(ktime_get(),1500);
  do {
   if(readl(bt+0x14)&BIT(0)){
-   if(n>=sizeof(rx))return -EOVERFLOW;
-   rx[n++]=readl(bt)&0xff;
-  } else usleep_range(50,100);
-  /* A complete matching frame may arrive after an asynchronous wakeup. */
-  for(pos=0;pos+6<=n;){
-   if(rx[pos]!=0x80||rx[pos+1]!=0x40||rx[pos+3]!=0)break;
-   len=rx[pos+2];if(pos+len+6>n)break;
-   if(len==16&&rx[pos+4]==2&&rx[pos+5]==8&&rx[pos+8]==0&&rx[pos+11]==1&&get_unaligned_le32(rx+pos+12)==addr&&rx[pos+20]==0&&rx[pos+21]==0){
-    *answer=get_unaligned_le32(rx+pos+16);
-    print_hex_dump(KERN_INFO,"openstick WMT RX ",DUMP_PREFIX_NONE,16,1,rx,n,false);
+   ret=wmt_rx_feed(&rx,readl(bt)&0xff);
+   if(ret<0)return ret;
+   if(ret==1){
+    static const u8 wake_evt[]={0x80,0x40,6,0,2,3,2,0,0,3,0,0};
+    static const u8 prefix[]={0x80,0x40,16,0,2,8,12,0,0,0,0,1};
+    if(rx.n==sizeof(wake_evt)&&!memcmp(rx.bytes,wake_evt,sizeof(wake_evt))){memset(&rx,0,sizeof(rx));continue;}
+    if(rx.n!=22||memcmp(rx.bytes,prefix,sizeof(prefix))||get_unaligned_le32(rx.bytes+12)!=addr)return -EPROTO;
+    *answer=get_unaligned_le32(rx.bytes+16);
+    print_hex_dump(KERN_INFO,"openstick WMT RX ",DUMP_PREFIX_NONE,16,1,rx.bytes,rx.n,false);
     pr_info("openstick WMT MATCH address=%08x value=%08x\n",addr,*answer);return 0;
    }
-   pos+=len+6;
-  }
+  } else usleep_range(50,100);
  }while(ktime_before(ktime_get(),until));
- print_hex_dump(KERN_INFO,"openstick WMT RX timeout ",DUMP_PREFIX_NONE,16,1,rx,n,false);
- pr_info("openstick WMT timeout addr=%08x received=%u LSR=%08x\n",addr,n,readl(bt+0x14));return -ETIMEDOUT;
+ pr_info("openstick WMT timeout addr=%08x received=%u LSR=%08x\n",addr,rx.n,readl(bt+0x14));return -ETIMEDOUT;
 tx_fail:pr_err("openstick WMT TX failure after %u bytes ret=%d\n",i,ret);return ret;
 }
 #define REQ 0x014
