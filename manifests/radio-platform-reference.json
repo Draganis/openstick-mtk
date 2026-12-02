@@ -260,6 +260,16 @@
       "path": "drivers/misc/mediatek/include/mt-plat/mt6735/include/mach/emi_bwl.h",
       "git_blob": "630193c743bc33c4569f5e9c15fb0a2c32ce3bdc",
       "sha256": "db518b06950af30251cef8ab2f0f3e02bdf4ae4c9d9477697c936a8dde1bb575"
+    },
+    {
+      "path": "drivers/watchdog/mediatek/wdt/mt6735/mt_wdt.h",
+      "git_blob": "16da9c39ea637697465460d3d3d532b41f238c3e",
+      "sha256": "0fe96854f80935079528c59bcb5f6ae19363f47d38a886897e7e207e51fdba25"
+    },
+    {
+      "path": "drivers/watchdog/mediatek/wdt/mt6735/mtk_wdt.c",
+      "git_blob": "9d6869ba36d7f8d2a682c4580d790d47505ebc3c",
+      "sha256": "1828a452179a8bf4a826b974c6533089fb34f1f93c5aeb7a4d845413ec09de9c"
     }
   ]
 }
