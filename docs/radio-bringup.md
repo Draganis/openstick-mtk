@@ -186,3 +186,7 @@ Verified SD PIO hash, unmounted SD, recycled exact lab USB port with restart-ope
 ### Full-mode large TX and MCU clock roundtrip (2026-12-02)
 
 Extended full-mode TX capacity to 1011 bytes; retained 128-byte reply buffer. Session now owned by caller across mode initialization and optional clock_probe. Exact vendor clock enable, 138.67 MHz, 26 MHz and disable commands with strict WMT replies. Added clock selector to live script. ARM64 build SHA256 7e2f491d1f4debf407ced6b368f44fadf432d8d5185e5028cfb1e808748b6f23. Both host STP tests passed. Clock probe not run on hardware; no full-mode patch caller yet. Existing fail-stop rollback applies on error, but restoration of MCU clock after a failed clock command is not independently verified.
+
+### Integrated full-mode reference patch path (2026-12-02)
+
+Added full_patch option requiring full_probe and excluding clock_probe/reference_patch. Reuses existing hash-verified reference pair and WMT payloads with full-mode framing, same session across DLM, clock enable/138 MHz, both patch sequences and resets, clock 26 MHz/disable. Existing mandatory path preserved. ARM64 build SHA256 16b165d99cc8c92f7a1b7b06887f6be751b3d4cb2e88d6bca4dc2722adb363b5; host session and existing mandatory transaction simulation passed; both reference hashes verified. Added patch selector; firmware must be staged in RAM rootfs separately. No hardware run yet. Session continuity across WMT reset and clock restoration on error remain unqualified; no retries. Existing simulation does not exercise native full-mode MMIO.

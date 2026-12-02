@@ -45,6 +45,8 @@ static bool clock_probe;
 module_param(clock_probe,bool,0400);
 static bool full_probe;
 module_param(full_probe,bool,0400);
+static bool full_patch;
+module_param(full_patch,bool,0400);
 static bool reference_patch;
 module_param(reference_patch,bool,0400);
 static bool start_cpu;
@@ -183,7 +185,7 @@ static int btif_full_probe(void __iomem *bt,struct stp_session *s)
  }
  return 0;
 }
-static int btif_clock_roundtrip(void __iomem *bt,struct stp_session *s)
+static int btif_clock_range(void __iomem *bt,struct stp_session *s,int first,int end)
 {
  static const u8 cmd[][20]={
   {1,8,16,0,1,1,0,1,0x34,3,0,0x80,0,0,1,0,255,255,255,255},
@@ -193,7 +195,7 @@ static int btif_clock_roundtrip(void __iomem *bt,struct stp_session *s)
  };
  static const u8 evt[]={2,8,4,0,0,0,0,1};
  int i,r;
- for(i=0;i<ARRAY_SIZE(cmd);i++){
+ for(i=first;i<end;i++){
   r=full_exchange(bt,s,cmd[i],sizeof(cmd[i]),evt,sizeof(evt));
   if(r)return r;
   pr_info("openstick MCU clock command %d matched\n",i+1);
@@ -211,8 +213,15 @@ static int btif_exchange(void __iomem *bt,u32 addr,u32 *answer)
  *answer=get_unaligned_le32(rx.bytes+16);
  pr_info("openstick WMT MATCH address=%08x value=%08x\n",addr,*answer);return 0;
 }
+/* Reuse the validated mandatory-mode WMT payloads without their STP envelope. */
+static int patch_exchange(void __iomem *bt,struct stp_session *s,
+ const u8 *tx,unsigned int tn,const u8 *ack,unsigned int an,struct wmt_rx *rx)
+{
+ if(s)return full_exchange(bt,s,tx+4,tn-6,ack+4,an-6);
+ return btif_transaction(bt,tx,tn,ack,an,rx);
+}
 /* Explicit experimental complete OrangePi E1 set, never mix with original. */
-static int btif_reference_patch(void __iomem *bt,struct device *dev)
+static int btif_reference_patch(void __iomem *bt,struct device *dev,struct stp_session *session)
 {
  static const char *names[]={"openstick/ROMv2_lm_patch_1_1_hdr.bin","openstick/ROMv2_lm_patch_1_0_hdr.bin"};
  static const char *hashes[]={"3dc8d0f6bad90999e5dcc34cfaa76fefbff69d981bb2b7bd1cd79103caf40a16","7af862cabb85a2ba80cd6ccf477fd414d9e9d85542bf896c2fa3c45867056176"};
@@ -230,25 +239,27 @@ static int btif_reference_patch(void __iomem *bt,struct device *dev)
   sha256(fw[i]->data,fw[i]->size,digest);
   ret=hex2bin(want,hashes[i],32);if(ret||memcmp(digest,want,32)){ret=-EBADMSG;goto out;}
  }
+ if(session){ret=btif_clock_range(bt,session,0,2);if(ret)goto out;}
  for(i=0;i<2;i++){
   const u8 *b=fw[i]->data;
   u8 addr[]={0x80,0x40,20,0,1,8,16,0,1,1,0,1,0x40,2,9,2,0,0,0,0,255,255,255,255,0,0};
   for(j=0;j<2;j++){
    if(j){addr[12]=0xc8;memcpy(addr+17,b+25,3);}
-   ret=btif_transaction(bt,addr,sizeof(addr),address_ack,sizeof(address_ack),&rx);if(ret)goto out;
+   ret=patch_exchange(bt,session,addr,sizeof(addr),address_ack,sizeof(address_ack),&rx);if(ret)goto out;
   }
   for(off=28;off<fw[i]->size;off+=n){
    n=min_t(size_t,1000,fw[i]->size-off);
    tx[0]=0x80;tx[1]=0x40|((n+5)>>8);tx[2]=(n+5)&255;tx[3]=0;tx[4]=1;tx[5]=1;
    put_unaligned_le16(n+1,tx+6);tx[8]=off+n==fw[i]->size?3:off==28?1:2;
    memcpy(tx+9,b+off,n);tx[9+n]=0;tx[10+n]=0;
-   ret=btif_transaction(bt,tx,n+11,patch_ack,sizeof(patch_ack),&rx);
+   ret=patch_exchange(bt,session,tx,n+11,patch_ack,sizeof(patch_ack),&rx);
    if(ret){pr_err("openstick reference patch %d offset %zu failed %d\n",i+1,off,ret);goto out;}
   }
   pr_info("openstick reference patch %d all fragments ACKed\n",i+1);
-  ret=btif_transaction(bt,reset_tx,sizeof(reset_tx),reset_ack,sizeof(reset_ack),&rx);if(ret)goto out;
+  ret=patch_exchange(bt,session,reset_tx,sizeof(reset_tx),reset_ack,sizeof(reset_ack),&rx);if(ret)goto out;
   pr_info("openstick reference patch %d reset ACKed\n",i+1);
  }
+ if(session)ret=btif_clock_range(bt,session,2,4);
  out:for(i=0;i<2;i++)if(fw[i])release_firmware(fw[i]);kfree(tx);return ret;
 }
 #define REQ 0x014
@@ -263,8 +274,9 @@ static int __init lab_init(void)
  unsigned int r,b,v,p1,p2,pc,protect,gate,rail0,rail1=0,mode,sd0,sd1,ack0;int ret,t,i;bool enabled=false,req=false,buf=false,mapped=false,mpu=false;
  void __iomem *emi=NULL,*bt=NULL,*rgu=NULL,*mcu=NULL;
  bool reset_asserted=false,acr_changed=false;u32 reset0=0,acr0=0;u32 hcr,hvr,fvr,region,remap;u64 window;
- if(stp_selftest){if(start_cpu||query||reference_patch||full_probe||clock_probe||wake||sample_pc)return -EINVAL;return stp_kernel_selftest();}
+ if(stp_selftest){if(start_cpu||query||reference_patch||full_patch||full_probe||clock_probe||wake||sample_pc)return -EINVAL;return stp_kernel_selftest();}
  if(clock_probe&&!full_probe)return -EINVAL;
+ if(full_patch&&(!full_probe||clock_probe||reference_patch))return -EINVAL;
  if(full_probe&&(!start_cpu||!query||reference_patch))return -EINVAL;
  if(reference_patch&&(!start_cpu||!query))return -EINVAL;
  if(!of_machine_is_compatible("hilan,ufi6735w-v1.1"))return -ENODEV;
@@ -345,8 +357,8 @@ static int __init lab_init(void)
   ret=btif_exchange(bt,0x80000000,&hvr);if(ret)goto rollback;
   ret=btif_exchange(bt,0x80000004,&fvr);if(ret)goto rollback;
   pr_info("openstick WMT VERSIONS HCR=%08x HVR=%08x FVR=%08x\n",hcr,hvr,fvr);
-  if(full_probe){struct stp_session session={0};ret=btif_full_probe(bt,&session);if(ret)goto rollback;if(clock_probe){ret=btif_clock_roundtrip(bt,&session);if(ret)goto rollback;}}
-  if(reference_patch){ret=btif_reference_patch(bt,&pdev->dev);if(ret)goto rollback;}
+  if(full_probe){struct stp_session session={0};ret=btif_full_probe(bt,&session);if(ret)goto rollback;if(clock_probe){ret=btif_clock_range(bt,&session,0,4);if(ret)goto rollback;}if(full_patch){ret=btif_reference_patch(bt,&pdev->dev,&session);if(ret)goto rollback;}}
+  if(reference_patch){ret=btif_reference_patch(bt,&pdev->dev,NULL);if(ret)goto rollback;}
  }
 rollback:
  if(reset_asserted&&rgu){writel(0x88000000|reset0,rgu+0x18);if(readl(rgu+0x18)!=reset0)ret=-EIO;}

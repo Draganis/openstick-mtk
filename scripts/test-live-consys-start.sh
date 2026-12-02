@@ -8,7 +8,8 @@ case ${1:-} in
  query) args='start_cpu=1 query=1' ;;
  full) args='start_cpu=1 query=1 full_probe=1' ;;
  clock) args='start_cpu=1 query=1 full_probe=1 clock_probe=1' ;;
- *) echo 'Usage: test-live-consys-start.sh start|query|full|clock [known_hosts]' >&2; exit 2 ;;
+ patch) args='start_cpu=1 query=1 full_probe=1 full_patch=1' ;;
+ *) echo 'Usage: test-live-consys-start.sh start|query|full|clock|patch [known_hosts]' >&2; exit 2 ;;
 esac
 s=(ssh -i "$HOME/.ssh/id_openstick_lab" -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=5 -o StrictHostKeyChecking=yes -o UserKnownHostsFile="${2:-build/linux-first-boot/pio-clean/known_hosts}" root@10.77.0.2)
 "${s[@]}" 'grep -q "[[:space:]]openstick_consys_emi_base[[:space:]]" /proc/kallsyms' || { echo "New allocator ABI absent; stop without changing live stick" >&2; exit 2; }
