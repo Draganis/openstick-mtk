@@ -120,6 +120,66 @@
       "path": "drivers/misc/mediatek/base/power/mt6735/mt_spm_sleep.h",
       "git_blob": "1d39d2cb17126144cdaff8f618f1d7f22236f03e",
       "sha256": "d3df324a5f5e8e08d0f51a0d8875bf4e359466abf9a7b5f0404a961fd92bfc85"
+    },
+    {
+      "path": "drivers/misc/mediatek/base/power/spm_v2/mt_spm_sleep.c",
+      "git_blob": "094b74c8543fb4965f6ddc762d003eee987fa095",
+      "sha256": "5e5c69722327e1c577fbdccee186050e87937d162b77847fcc3522952e801b35"
+    },
+    {
+      "path": "drivers/misc/mediatek/base/power/spm_v2/mt_spm.c",
+      "git_blob": "cacfff43ab66a7be3ab84053e1b9c7e320355dfe",
+      "sha256": "b2959882ce57fd2302226ba68950f3207d4601d8bd134204b4f3fd96a836a6e0"
+    },
+    {
+      "path": "drivers/misc/mediatek/connectivity/common/conn_soc/core/include/wmt_ic.h",
+      "git_blob": "901becfdb92f0b562d605e66330de992e493c27f",
+      "sha256": "f748cd6e13a8c055e0d93f4a1ff4ef6fc3787432edd44f1d7be45ffe1809de97"
+    },
+    {
+      "path": "drivers/misc/mediatek/connectivity/common/conn_soc/core/include/wmt_core.h",
+      "git_blob": "18c59e5734a11bb079a15a1a4a07f8dc30631aa9",
+      "sha256": "712c14a57c1a28152e049313fb7e7e136a03cf6f39ee3f71b08de30f950e5f95"
+    },
+    {
+      "path": "drivers/misc/mediatek/base/power/include/spm_v2/mt_spm_reg.h",
+      "git_blob": "c1b46526a07ed860a34824b376cc9509b48d4a8e",
+      "sha256": "c7123611b03bb749ffbefb4f97f29b48759feabc1ac0ad5a3502b123eb5e5906"
+    },
+    {
+      "path": "drivers/misc/mediatek/base/power/include/spm_v2/mt_spm.h",
+      "git_blob": "9569e1f1b133b73ca205669ab04c48f8c295c7ab",
+      "sha256": "9cb3f704cc831d71e2e81f629eedee4efa34c21e50a4193ad7e0170fde9434f4"
+    },
+    {
+      "path": "drivers/misc/mediatek/base/power/include/spm_v2/mt_spm_internal.h",
+      "git_blob": "42a6b6186867a2dca678f29f2aa949a6bae3b928",
+      "sha256": "e807c363f6b848d4c81f9199a771b205bea49441a21d4ffeca8e84fbf3640761"
+    },
+    {
+      "path": "drivers/misc/mediatek/base/power/spm_v1/mt_spm_sleep.c",
+      "git_blob": "88aa9451961e2cf6f2b859b01d9f911a6e9a2bdb",
+      "sha256": "193a059431f2a0ae639e78ec20b6461a440af449ea3ac5d4f7d03f9135a4c818"
+    },
+    {
+      "path": "drivers/misc/mediatek/base/power/spm_v1/mt_spm.c",
+      "git_blob": "20fc919e5d48ef955c256e07babc3f4c7d7d5ce9",
+      "sha256": "48ddb898ff650aef0568ef6b1dd9a06278370f138d4650cea8b935b09bb206be"
+    },
+    {
+      "path": "drivers/misc/mediatek/base/power/mt6735/mt_spm_internal.h",
+      "git_blob": "92d0b2cf61cdd0be9563849171a2700d5b11309d",
+      "sha256": "4d8062a3022307ec17ef5b2e7252467f07967622dacc32b89909ed5f326c72b7"
+    },
+    {
+      "path": "drivers/misc/mediatek/base/power/Makefile",
+      "git_blob": "d48de2e7f5c803d7c95566e5e61c0b3460a18dd1",
+      "sha256": "f7147b67dedb86f5b98d96afcb27d586d1933128521d149b7775ae3730c49046"
+    },
+    {
+      "path": "drivers/misc/mediatek/connectivity/common/conn_soc/core/wmt_core.c",
+      "git_blob": "57e1499f6a2a2095b4e6d0893a21afee887cad15",
+      "sha256": "7dd50b4e3f27c74386105721a2bb0d841f2b6a92971f5a65f56e1b46787b1e54"
     }
   ]
 }
