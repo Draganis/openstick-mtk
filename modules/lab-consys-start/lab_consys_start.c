@@ -41,6 +41,8 @@ static int stp_kernel_selftest(void)
  pr_info("openstick STP offline kernel selftest PASS\n");
  return 0;
 }
+static bool clock_probe;
+module_param(clock_probe,bool,0400);
 static bool full_probe;
 module_param(full_probe,bool,0400);
 static bool reference_patch;
@@ -105,7 +107,7 @@ static int btif_transaction(void __iomem *bt,const u8 *tx,size_t n,
  }while(ktime_before(ktime_get(),until));
  timeout:pr_err("openstick WMT timeout tx=%u/%zu rx=%u\n",i,n,rx->n);return -ETIMEDOUT;
 }
-/* Full-mode probe uses short WMT commands only, no firmware download. */
+/* Full-mode transport supports WMT patch fragments and short replies. */
 static int full_write(void __iomem *bt,const u8 *p,unsigned int n)
 {
  ktime_t until=ktime_add_ms(ktime_get(),500);
@@ -127,7 +129,7 @@ static int full_write(void __iomem *bt,const u8 *p,unsigned int n)
 static int full_exchange(void __iomem *bt,struct stp_session *s,
  const u8 *cmd,unsigned int cn,const u8 *evt,unsigned int en)
 {
- u8 tx[128],rx[128],ack[4];
+ u8 tx[1011],rx[128],ack[4];
  unsigned int n=0,target=0,len;bool got=false;
  struct stp_full_frame f;int r;ktime_t until;
  r=stp_session_send(s,tx,sizeof(tx),cmd,cn);if(r<0)return r;
@@ -155,7 +157,7 @@ static int full_exchange(void __iomem *bt,struct stp_session *s,
  }
  return -ETIMEDOUT;
 }
-static int btif_full_probe(void __iomem *bt)
+static int btif_full_probe(void __iomem *bt,struct stp_session *s)
 {
  static const u8 q[]={1,4,1,0,4};
  static const u8 full_evt[]={2,4,6,0,0,4,0xdf,0x0e,0x68,1};
@@ -169,15 +171,32 @@ static int btif_full_probe(void __iomem *bt)
   {1,8,16,0,1,1,0,1,0x60,0,0x10,0x80,0,0,0,0,8,0,0,0}
  };
  static const u8 de[]={2,8,4,0,0,0,0,1};
- struct wmt_rx rx;struct stp_session s={0};int r,i;
+ struct wmt_rx rx;int r,i;
  r=btif_transaction(bt,qtx,sizeof(qtx),qevt,sizeof(qevt),&rx);if(r)return r;
  r=btif_transaction(bt,stx,sizeof(stx),sevt,sizeof(sevt),&rx);if(r)return r;
  msleep(10);
- r=full_exchange(bt,&s,q,sizeof(q),full_evt,sizeof(full_evt));if(r)return r;
+ r=full_exchange(bt,s,q,sizeof(q),full_evt,sizeof(full_evt));if(r)return r;
  pr_info("openstick STP full mode query matched\n");
  for(i=0;i<ARRAY_SIZE(dlm);i++){
-  r=full_exchange(bt,&s,dlm[i],sizeof(dlm[i]),de,sizeof(de));if(r)return r;
+  r=full_exchange(bt,s,dlm[i],sizeof(dlm[i]),de,sizeof(de));if(r)return r;
   pr_info("openstick DLM command %d matched\n",i+1);
+ }
+ return 0;
+}
+static int btif_clock_roundtrip(void __iomem *bt,struct stp_session *s)
+{
+ static const u8 cmd[][20]={
+  {1,8,16,0,1,1,0,1,0x34,3,0,0x80,0,0,1,0,255,255,255,255},
+  {1,8,16,0,1,1,0,1,0x0c,1,0,0x80,0x59,0x4d,0x84,0,255,255,255,255},
+  {1,8,16,0,1,1,0,1,0x0c,1,0,0x80,0,0x4d,0x84,0,255,255,255,255},
+  {1,8,16,0,1,1,0,1,0x34,3,0,0x80,0,0,0,0,255,255,255,255}
+ };
+ static const u8 evt[]={2,8,4,0,0,0,0,1};
+ int i,r;
+ for(i=0;i<ARRAY_SIZE(cmd);i++){
+  r=full_exchange(bt,s,cmd[i],sizeof(cmd[i]),evt,sizeof(evt));
+  if(r)return r;
+  pr_info("openstick MCU clock command %d matched\n",i+1);
  }
  return 0;
 }
@@ -244,7 +263,8 @@ static int __init lab_init(void)
  unsigned int r,b,v,p1,p2,pc,protect,gate,rail0,rail1=0,mode,sd0,sd1,ack0;int ret,t,i;bool enabled=false,req=false,buf=false,mapped=false,mpu=false;
  void __iomem *emi=NULL,*bt=NULL,*rgu=NULL,*mcu=NULL;
  bool reset_asserted=false,acr_changed=false;u32 reset0=0,acr0=0;u32 hcr,hvr,fvr,region,remap;u64 window;
- if(stp_selftest){if(start_cpu||query||reference_patch||full_probe||wake||sample_pc)return -EINVAL;return stp_kernel_selftest();}
+ if(stp_selftest){if(start_cpu||query||reference_patch||full_probe||clock_probe||wake||sample_pc)return -EINVAL;return stp_kernel_selftest();}
+ if(clock_probe&&!full_probe)return -EINVAL;
  if(full_probe&&(!start_cpu||!query||reference_patch))return -EINVAL;
  if(reference_patch&&(!start_cpu||!query))return -EINVAL;
  if(!of_machine_is_compatible("hilan,ufi6735w-v1.1"))return -ENODEV;
@@ -325,7 +345,7 @@ static int __init lab_init(void)
   ret=btif_exchange(bt,0x80000000,&hvr);if(ret)goto rollback;
   ret=btif_exchange(bt,0x80000004,&fvr);if(ret)goto rollback;
   pr_info("openstick WMT VERSIONS HCR=%08x HVR=%08x FVR=%08x\n",hcr,hvr,fvr);
-  if(full_probe){ret=btif_full_probe(bt);if(ret)goto rollback;}
+  if(full_probe){struct stp_session session={0};ret=btif_full_probe(bt,&session);if(ret)goto rollback;if(clock_probe){ret=btif_clock_roundtrip(bt,&session);if(ret)goto rollback;}}
   if(reference_patch){ret=btif_reference_patch(bt,&pdev->dev);if(ret)goto rollback;}
  }
 rollback:
