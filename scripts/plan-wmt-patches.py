@@ -40,6 +40,10 @@ def stp(payload):
     if not 0<n<=4095: raise ValueError('invalid STP payload length')
     return bytes((0x80,0x40|(n>>8),n&255,0))+payload+b'\0\0'
 
+def launcher_address(h):
+    """Original launcher Thumb code 0x2c30..0x2c40 and 0x2c7c..0x2c86."""
+    return b"\0" + h.raw_address[1:]
+
 def address_frames(launcher_address):
     """MT6735 E1 reference templates; caller supplies independently verified launcher bytes."""
     if len(launcher_address) != 4:
@@ -77,6 +81,8 @@ def selftest():
     assert stp(bytes.fromhex("0208040000000001")) == ADDRESS_ACK
     assert stp(bytes.fromhex("0107010004")) == RESET_FRAME
     assert stp(bytes.fromhex("0207010000")) == RESET_ACK
+    assert launcher_address(header(synthetic(10,1)[:24]+bytes.fromhex("21000ef0")+b"x")) == bytes.fromhex("00000ef0")
+    assert launcher_address(header(synthetic(10,2)[:24]+bytes.fromhex("22000600")+b"x")) == bytes.fromhex("00000600")
     entries=ordered_set([synthetic(123388,2),synthetic(50272,1)])
     total=0
     for h,b in entries:
@@ -105,7 +111,7 @@ def main():
             h=header(b);print(path.name,h,'size',len(b),'sha256',hashlib.sha256(b).hexdigest(),'markers',b.count(MARK))
         try: entries=ordered_set(blobs)
         except ValueError as e: print('BLOCKED:',e);return 2
-        for h,b in entries: print('OFFLINE PLAN ONLY',h.sequence,'fragments',sum(1 for _ in fragments(b[28:])))
-        print('Address templates only; launcher mapping unresolved. No transport or execution approval.')
+        for h,b in entries: print('OFFLINE PLAN ONLY',h.sequence,'fragments',sum(1 for _ in fragments(b[28:])), 'launcher_address',launcher_address(h).hex())
+        print('Launcher address transformation derived from original static code. No transport or execution approval.')
     return 0
 if __name__=='__main__':raise SystemExit(main())
