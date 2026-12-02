@@ -40,38 +40,53 @@ static int btif_wakeup(void __iomem *bt)
  print_hex_dump(KERN_INFO,"openstick WMT wake timeout ",DUMP_PREFIX_NONE,16,1,rx,n,false);
  pr_info("openstick WMT wake timeout bytes=%u\n",n);return -ETIMEDOUT;
 }
-static int btif_exchange(void __iomem *bt, u32 addr, u32 *answer)
+/* One transaction, no retries. A single TX deadline bounds the entire frame. */
+static int btif_transaction(void __iomem *bt,const u8 *tx,size_t n,
+ const u8 *expected,size_t expected_n,struct wmt_rx *rx)
 {
- u8 tx[]={0x80,0x40,0x14,0,1,8,0x10,0,2,1,0,1,0,0,0,0,0,0,0,0,0xff,0xff,0,0,0,0};
- struct wmt_rx rx={0};unsigned int v,i;int ret;ktime_t until;
- if(addr!=0x80000008&&addr!=0x80000000&&addr!=0x80000004)return -EINVAL;
- put_unaligned_le32(addr,tx+12);
+ unsigned int i=0;int ret;ktime_t until;
+ static const u8 wake_evt[]={0x80,0x40,6,0,2,3,2,0,0,3,0,0};
+ if(n<10||n>1011||expected_n<10||expected_n>sizeof(rx->bytes))return -EINVAL;
  if(readl(bt+0x60)&BIT(7))return -EIO;
  if((readl(bt+0x14)&0x61)!=0x60)return -EBUSY;
- for(i=0;i<sizeof(tx);i++){
-  ret=readl_poll_timeout(bt+0x14,v,v&BIT(5),20,20000);if(ret)goto tx_fail;
+ memset(rx,0,sizeof(*rx));
+ until=ktime_add_ms(ktime_get(),500);
+ for(i=0;i<n;i++){
+  while(!(readl(bt+0x14)&BIT(5))){
+   if(!ktime_before(ktime_get(),until))goto timeout;
+   usleep_range(20,50);
+  }
+  if(!ktime_before(ktime_get(),until))goto timeout;
   writeb(tx[i],bt);wmb();
  }
- ret=readl_poll_timeout(bt+0x14,v,v&BIT(6),20,100000);if(ret)goto tx_fail;
- pr_info("openstick WMT TX address=%08x bytes=%u\n",addr,i);
+ while(!(readl(bt+0x14)&BIT(6))){
+  if(!ktime_before(ktime_get(),until))goto timeout;
+  usleep_range(20,50);
+ }
  until=ktime_add_ms(ktime_get(),1500);
  do {
   if(readl(bt+0x14)&BIT(0)){
-   ret=wmt_rx_feed(&rx,readl(bt)&0xff);
+   ret=wmt_rx_feed(rx,readl(bt)&0xff);
    if(ret<0)return ret;
    if(ret==1){
-    static const u8 wake_evt[]={0x80,0x40,6,0,2,3,2,0,0,3,0,0};
-    static const u8 prefix[]={0x80,0x40,16,0,2,8,12,0,0,0,0,1};
-    if(rx.n==sizeof(wake_evt)&&!memcmp(rx.bytes,wake_evt,sizeof(wake_evt))){memset(&rx,0,sizeof(rx));continue;}
-    if(rx.n!=22||memcmp(rx.bytes,prefix,sizeof(prefix))||get_unaligned_le32(rx.bytes+12)!=addr)return -EPROTO;
-    *answer=get_unaligned_le32(rx.bytes+16);
-    print_hex_dump(KERN_INFO,"openstick WMT RX ",DUMP_PREFIX_NONE,16,1,rx.bytes,rx.n,false);
-    pr_info("openstick WMT MATCH address=%08x value=%08x\n",addr,*answer);return 0;
+    if(rx->n==sizeof(wake_evt)&&!memcmp(rx->bytes,wake_evt,sizeof(wake_evt))){memset(rx,0,sizeof(*rx));continue;}
+    if(rx->n!=expected_n||memcmp(rx->bytes,expected,expected_n))return -EPROTO;
+    return 0;
    }
-  } else usleep_range(50,100);
+  }else usleep_range(50,100);
  }while(ktime_before(ktime_get(),until));
- pr_info("openstick WMT timeout addr=%08x received=%u LSR=%08x\n",addr,rx.n,readl(bt+0x14));return -ETIMEDOUT;
-tx_fail:pr_err("openstick WMT TX failure after %u bytes ret=%d\n",i,ret);return ret;
+ timeout:pr_err("openstick WMT timeout tx=%u/%zu rx=%u\n",i,n,rx->n);return -ETIMEDOUT;
+}
+static int btif_exchange(void __iomem *bt,u32 addr,u32 *answer)
+{
+ u8 tx[]={0x80,0x40,0x14,0,1,8,0x10,0,2,1,0,1,0,0,0,0,0,0,0,0,0xff,0xff,0,0,0,0};
+ u8 expected[]={0x80,0x40,16,0,2,8,12,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0};
+ struct wmt_rx rx;int ret;u32 value;
+ switch(addr){case 0x80000008:value=0x335;break;case 0x80000000:case 0x80000004:value=0x8a00;break;default:return -EINVAL;}
+ put_unaligned_le32(addr,tx+12);put_unaligned_le32(addr,expected+12);put_unaligned_le32(value,expected+16);
+ ret=btif_transaction(bt,tx,sizeof(tx),expected,sizeof(expected),&rx);if(ret)return ret;
+ *answer=get_unaligned_le32(rx.bytes+16);
+ pr_info("openstick WMT MATCH address=%08x value=%08x\n",addr,*answer);return 0;
 }
 #define REQ 0x014
 #define PCM13 0x3b4
