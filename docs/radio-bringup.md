@@ -166,3 +166,7 @@ Retrieved conn_soc/linux/pub/osal.c from pinned revision fd56f2dfa7b44175599189a
 ### ARM64 kernel compilation of STP codec (2026-12-02)
 
 Included stp_full.h in lab_consys_start and its build script. Explicit stp_selftest=1 branch runs CRC golden vector and 24 synthetic session exchanges before any platform/MMIO setup; rejects combination with hardware experiment parameters. Existing mandatory transport unchanged. Both modules cross-built against verified diagnostic kernel; start module SHA256 24f0ea2c412850771d0c54ac6e6b51f72170575571cbc9eaac30fafcefa89d22. Host session regression passed. Kernel selftest compiled but not executed on target; full-mode MMIO transport and mode transition not yet integrated. No live hardware changes.
+
+### Experimental native full-mode probe (2026-12-02)
+
+Added full_probe=1 (requires start_cpu/query, mutually exclusive with reference_patch and offline selftest). Mandatory default options query and set options use exact vendor WMT events, then 10ms transition delay, full-mode query with CRC/sequence/ACK handling, followed by three vendor DLM commands. Short-frame bounded TX/RX, strict exact replies and existing rollback. No retry or asynchronous event support. Existing mandatory patch path unchanged. ARM64 build SHA256 95ea5c554e0692323dc6d307e07ae10644e2ca3776bf2a4b9150e824b4fe555d; host session and patch simulation regressions pass. Native full-mode probe not executed on hardware; MCU clock and full-mode patch download not implemented in this change.
