@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Volatile single-core Linux boot; expects USB disconnect, does not write storage."""
 import argparse,hashlib,pathlib,struct,usb.core,usb.util,time
-p=argparse.ArgumentParser(description=__doc__);p.add_argument('--launch',action='store_true',required=True);g=p.add_mutually_exclusive_group();g.add_argument('--trace-start-kernel',action='store_true');g.add_argument('--trace',choices=('rest_init','kernel_init','kernel_init_freeable','do_one_initcall','console_on_rootfs','deferred_probe_work_func','deferred_bus_probe','deferred_bus_return','deferred_first_flush_return','musb_before_child','musb_phy_power_return','musb_child_probe','musb_platform_init','musb_gadget_setup','musb_platform_return','musb_irq_before','musb_irq_return','musb_runtime_return','musb_runtime_before','musb_dma_missing','setup_arch','init_IRQ','time_init','console_init','run_init_process'));p.add_argument("--initcall-count",type=int,choices=(2,4,8,16,32,64,128,256,512,768,896,919,920,943));p.add_argument("--skip-deferred-probe",action="store_true",help="Diagnostic only: blacklist deferred_probe_initcall");p.add_argument("--deferred-count",type=int,choices=(2,3,4,5,6));p.add_argument("--deferred-stop-on-return",action="store_true");p.add_argument("--deferred-worker-exit",action="store_true",help="Also stop at deferred worker RET");p.add_argument("--deferred-post",choices=("lock","put"));p.add_argument("--pio-diagnostic",action="store_true",help="RAM-only PIO equivalent for exact original kernel; disables DMA before bypassing missing callbacks");args=p.parse_args()
+p=argparse.ArgumentParser(description=__doc__);p.add_argument('--launch',action='store_true',required=True);g=p.add_mutually_exclusive_group();g.add_argument('--trace-start-kernel',action='store_true');g.add_argument('--trace',choices=('rest_init','kernel_init','kernel_init_freeable','do_one_initcall','console_on_rootfs','deferred_probe_work_func','deferred_bus_probe','deferred_bus_return','deferred_first_flush_return','musb_before_child','musb_phy_power_return','musb_child_probe','musb_platform_init','musb_gadget_setup','musb_platform_return','musb_irq_before','musb_irq_return','musb_runtime_return','musb_runtime_before','musb_dma_missing','setup_arch','init_IRQ','time_init','console_init','run_init_process'));p.add_argument("--initcall-count",type=int,choices=(2,4,8,16,32,64,128,256,512,768,896,919,920,943));p.add_argument("--skip-deferred-probe",action="store_true",help="Diagnostic only: blacklist deferred_probe_initcall");p.add_argument("--deferred-count",type=int,choices=(2,3,4,5,6));p.add_argument("--deferred-stop-on-return",action="store_true");p.add_argument("--deferred-worker-exit",action="store_true",help="Also stop at deferred worker RET");p.add_argument("--deferred-post",choices=("lock","put"));p.add_argument("--pio-diagnostic",action="store_true",help="RAM-only PIO equivalent for exact original kernel; disables DMA before bypassing missing callbacks");p.add_argument("--pio-kernel",action="store_true",help="Boot the separately compiled PIO image, without original-image patches");args=p.parse_args()
+assert not args.pio_kernel or (not args.trace and not args.trace_start_kernel and not args.pio_diagnostic and not args.deferred_count and not args.skip_deferred_probe and not args.initcall_count)
 assert not args.pio_diagnostic or (not args.initcall_count and not args.deferred_count and not args.skip_deferred_probe)
 assert not args.initcall_count or args.trace=="do_one_initcall"
 assert not args.deferred_post or (args.deferred_count and not args.deferred_stop_on_return and not args.deferred_worker_exit)
@@ -48,7 +49,7 @@ try:
  dt=(out/('board-skip-deferred.dtb' if args.skip_deferred_probe else 'board.dtb')).read_bytes();assert dt[:4]==bytes.fromhex('d00dfeed') and struct.unpack_from('>I',dt,4)[0]==len(dt) and len(dt)<=16384
  original_dt=read(0x4a200000,16384)
  assert original_dt[:14016]==pathlib.Path('build/sd-staging/BOARD.DTB').read_bytes()
- for name,a,n in (('KERNEL.BIN',0x48000000,19415048),('INITRD.GZ',0x4a000000,1802142)):
+ for name,a,n in (('PIO.BIN' if args.pio_kernel else 'KERNEL.BIN',0x48000000,19413000 if args.pio_kernel else 19415048),('INITRD.GZ',0x4a000000,1802142)):
   ref=(pathlib.Path('build/sd-staging')/name).read_bytes();assert len(ref)==n
   assert read(a,256)==ref[:256];off=(n-256)&~255;assert read(a+off,256)==ref[off:off+256]
  test=bytearray(old)
@@ -56,6 +57,7 @@ try:
   path=out/'trace/handler.bin' if trace_name and name=='el3-handler' else out/(name+'.bin')
   if args.initcall_count and name in ('el3','el3-handler','el3-vectors'):path=out/'count'/{'el3':'count-el3.bin','el3-handler':'count-initcall.bin','el3-vectors':'count-vectors.bin'}[name]
   if args.deferred_count and name in ("el3","el3-vectors"):path=out/"count"/{"el3":"count-el3.bin","el3-vectors":"deferred-vectors.bin"}[name]
+  if args.pio_kernel and name=="el2":path=out/"el2-pio.bin"
   code=path.read_bytes();assert 0<len(code)<=limit;test[off:off+len(code)]=code
  test[0x1b00:0x1c00]=bytes(256)
  if args.deferred_count:

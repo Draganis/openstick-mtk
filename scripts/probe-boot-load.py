@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Load fixed Linux candidates into tested volatile destinations; never jump."""
 import argparse,hashlib,pathlib,struct,usb.core,usb.util,time
-p=argparse.ArgumentParser(description=__doc__);p.add_argument('file',choices=('BOARD.DTB','INITRD.GZ','KERNEL.BIN'));p.add_argument('--offset',type=lambda x:int(x,0),default=0);p.add_argument('--length',type=lambda x:int(x,0),default=0);a=p.parse_args()
+p=argparse.ArgumentParser(description=__doc__);p.add_argument('file',choices=('BOARD.DTB','INITRD.GZ','KERNEL.BIN','PIO.BIN'));p.add_argument('--offset',type=lambda x:int(x,0),default=0);p.add_argument('--length',type=lambda x:int(x,0),default=0);a=p.parse_args()
 root=pathlib.Path('/home/lacha/opt/mtkclient');image=(root/'mtkclient/payloads/pl.bin').read_bytes()
 assert hashlib.sha256(image).hexdigest()=='330de824646e1f49c4784e2f515fcbb1e47132ea7ecc8ceb034c6c4f42e665ed'
 assert 'Successfully loaded stage2' in (root/'recovery-ufi/plstage-ram-probe.log').read_text(errors='replace')
@@ -36,7 +36,7 @@ def write(a,b):
 def guard():assert read(0x40200000,256)==image[:256]
 try:
  guard();old=read(BASE,SIZE);assert read(BASE,SIZE)==old
- name=a.file;sel,dest={'BOARD.DTB':(1,0x4a200000),'INITRD.GZ':(2,0x4a000000),'KERNEL.BIN':(3,0x48000000)}[name]
+ name=a.file;sel,dest={'BOARD.DTB':(1,0x4a200000),'INITRD.GZ':(2,0x4a000000),'KERNEL.BIN':(3,0x48000000),'PIO.BIN':(4,0x48000000)}[name]
  data=(pathlib.Path('build/sd-staging')/name).read_bytes();off=a.offset;n=a.length or len(data)-off
  assert 0<=off<len(data) and 0<n<=2097152 and off+n<=len(data)
  expected=data[off:off+n];h=0x811c9dc5

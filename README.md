@@ -7,6 +7,7 @@ See docs/lab-notes.md for observations and patches/ for reproducible changes.
 
 ## Documentation index
 - docs/lab-notes.md: hardware experiments and observations
+- docs/usb-diagnostics.md: physical boot, USB, SSH and microSD evidence
 - docs/reproduce.md: reproduction notes
 - docs/qemu-test.md: verified ARM64 emulation
 - docs/vendor-kernel.md: vendor kernel and radio firmware references
@@ -16,3 +17,5 @@ See docs/lab-notes.md for observations and patches/ for reproducible changes.
 - patches/: tracked local changes
 
 Current priority: WLAN and LTE bring-up, with eMMC deferred. Reference firmware compatibility is unverified.
+
+Physical Linux milestone: clean PIO kernel boots from microSD with USB Ethernet and key-authenticated SSH; live SD/FAT access verified. Boot still requires a host-assisted preloader session. See docs/reproduce.md.

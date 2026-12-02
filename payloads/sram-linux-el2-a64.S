@@ -12,7 +12,10 @@ _start:
  msr vbar_el2,x1
  isb
  /* Only the zero-filled tail beyond the original Image file is touched. */
- ldr x1,=0x49284008
+ .ifndef BOOT_IMAGE_END
+ .equ BOOT_IMAGE_END,0x49284008
+ .endif
+ ldr x1,=BOOT_IMAGE_END
  ldr x2,=0x49320000
 1: str xzr,[x1],#8
  cmp x1,x2

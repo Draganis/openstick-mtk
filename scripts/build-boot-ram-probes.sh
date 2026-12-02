@@ -9,3 +9,6 @@ for name in audit alias; do
 done
 arm-none-eabi-gcc "${flags[@]}" -Wl,-e,fat_entry -o build/boot-ram/sha256.elf payloads/fat32-entry.S payloads/boot-ram-sha256.c
 arm-none-eabi-objcopy -O binary build/boot-ram/sha256.elf build/boot-ram/sha256.bin
+
+arm-none-eabi-gcc "${flags[@]}" -DBOOT_KERNEL_SIZE=19413000u -Wl,-e,fat_entry -o build/boot-ram/sha256-pio.elf payloads/fat32-entry.S payloads/boot-ram-sha256.c
+arm-none-eabi-objcopy -O binary build/boot-ram/sha256-pio.elf build/boot-ram/sha256-pio.bin

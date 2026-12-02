@@ -1,6 +1,9 @@
 /* SPDX-License-Identifier: BSD-3-Clause */
 /* SHA-256 of three fixed, already staged boot regions; read-only outside scratch. */
 #include <stdint.h>
+#ifndef BOOT_KERNEL_SIZE
+#define BOOT_KERNEL_SIZE 19415048u
+#endif
 #define RES ((volatile uint32_t *)0x46012000u)
 static const uint32_t K[64]={
 0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
@@ -28,7 +31,7 @@ static void digest(const uint8_t *p,uint32_t n,volatile uint32_t *out){
 }
 __attribute__((section(".text.main"),used)) void entry(void){
  RES[0]=0;RES[1]=0;
- digest((const uint8_t*)0x48000000u,19415048u,RES+2);RES[1]=1;
+ digest((const uint8_t*)0x48000000u,BOOT_KERNEL_SIZE,RES+2);RES[1]=1;
  digest((const uint8_t*)0x4a000000u,1802142u,RES+10);RES[1]=2;
  digest((const uint8_t*)0x4a200000u,14016u,RES+18);RES[1]=3;
  __asm__ volatile("dsb sy" ::: "memory");RES[0]=0x53484132;__asm__ volatile("dsb sy" ::: "memory");

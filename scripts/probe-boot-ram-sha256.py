@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Compute native SHA256 over all three staged boot images."""
-import hashlib,pathlib,struct,usb.core,usb.util,time
+import argparse,hashlib,pathlib,struct,usb.core,usb.util,time
+p=argparse.ArgumentParser(description=__doc__);p.add_argument("--pio-kernel",action="store_true");args=p.parse_args()
 root=pathlib.Path('/home/lacha/opt/mtkclient');image=(root/'mtkclient/payloads/pl.bin').read_bytes()
 assert hashlib.sha256(image).hexdigest()=='330de824646e1f49c4784e2f515fcbb1e47132ea7ecc8ceb034c6c4f42e665ed'
 assert 'Successfully loaded stage2' in (root/'recovery-ufi/plstage-ram-probe.log').read_text(errors='replace')
-code=pathlib.Path('build/boot-ram/sha256.bin').read_bytes();assert 0<len(code)<=4096
+code=pathlib.Path('build/boot-ram/sha256-pio.bin' if args.pio_kernel else 'build/boot-ram/sha256.bin').read_bytes();assert 0<len(code)<=4096
 x=usb.core.find(idVendor=0xe8d,idProduct=0x2000);assert x and x.bus==1 and list(x.port_numbers)==[2,3,2]
 ifs=[i for i in x.get_active_configuration() if {e.bEndpointAddress for e in i}>={1,0x81}];assert len(ifs)==1
 iface=ifs[0].bInterfaceNumber
@@ -40,7 +41,7 @@ try:
   write(BASE,test);assert read(BASE,SIZE)==test;guard()
   cmd(0x4001,BASE);assert recv(4,60000)==b'\xd0'*4
   v=struct.unpack_from('<26I',read(BASE+4096,256));assert v[:2]==(0x53484132,3)
-  for i,name in enumerate(('KERNEL.BIN','INITRD.GZ','BOARD.DTB')):
+  for i,name in enumerate(('PIO.BIN' if args.pio_kernel else 'KERNEL.BIN','INITRD.GZ','BOARD.DTB')):
    digest=''.join(f'{z:08x}' for z in v[2+i*8:10+i*8]);expected=hashlib.sha256((pathlib.Path('build/sd-staging')/name).read_bytes()).hexdigest()
    print('BOOT_RAM_SHA256',name,digest,flush=True);assert digest==expected
   print('ALL_BOOT_IMAGES_SIMULTANEOUSLY_VERIFIED',flush=True)

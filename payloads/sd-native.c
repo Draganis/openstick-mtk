@@ -72,15 +72,21 @@ void entry(void){
 #ifdef SD_FAT32
  { struct fat32 f;uint32_t scratch[128],first=0,size=0;uint8_t *b=(uint8_t *)scratch;
  uint32_t sel=RES[32],offset=RES[33],request=RES[34];
- const char *names[]={"TEST    BIN","BOARD   DTB","INITRD  GZ ","KERNEL  BIN"};
- int status=sel<4?fat_open(&f,fat_sector,b,62333952u):20;
+ const char *names[]={"TEST    BIN","BOARD   DTB","INITRD  GZ ","KERNEL  BIN","PIO     BIN"};
+ int status=sel<
+#ifdef SD_BOOT_DEST
+ 5
+#else
+ 4
+#endif
+ ?fat_open(&f,fat_sector,b,62333952u):20;
  if(!status){RES[12]=f.start;RES[13]=f.data;RES[14]=f.spc;RES[15]=f.root;status=fat_find(&f,fat_sector,b,names[sel],&first,&size);}
  RES[16]=first;RES[17]=size;
  uint32_t length=request;uint8_t *dest=(uint8_t *)DATA;uint32_t limit=262144;
 #ifdef SD_BOOT_DEST
- const uint32_t bases[]={0,0x4a200000u,0x4a000000u,0x48000000u};
- const uint32_t sizes[]={0,14016u,1802142u,19415048u};
- if(sel<1||sel>3||size!=sizes[sel]||offset>size)status=20;
+ const uint32_t bases[]={0,0x4a200000u,0x4a000000u,0x48000000u,0x48000000u};
+ const uint32_t sizes[]={0,14016u,1802142u,19415048u,19413000u};
+ if(sel<1||sel>4||size!=sizes[sel]||offset>size)status=20;
  else {dest=(uint8_t *)(bases[sel]+offset);limit=2097152u;}
 #endif
  if(!status){if(offset>size)status=20;else {if(!length)length=size-offset;status=fat_load_range(&f,fat_sector,b,first,size,offset,length,dest,limit);}}

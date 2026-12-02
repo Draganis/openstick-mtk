@@ -49,3 +49,6 @@ for off in range(0,2048,128):
 assert (p/'deferred-count.bin').stat().st_size<=512
 print('DEFERRED_HANDLER_AND_VECTOR_BOUNDS_OK')
 PY2
+
+aarch64-linux-gnu-as --defsym BOOT_IMAGE_END=0x49283808 -o "$p/el2-pio.o" payloads/sram-linux-el2-a64.S
+aarch64-linux-gnu-objcopy -O binary -j .text "$p/el2-pio.o" "$p/el2-pio.bin"
