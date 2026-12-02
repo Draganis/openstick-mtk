@@ -1,6 +1,6 @@
 #!/bin/bash
-# Only the exact known live lab allocation. Never bypass address guard.
-# The query module currently hardcodes WINDOW=0x4e000000; a reboot needs requalification.
+# Require the new allocator ABI before staging the module. Never replace a live allocator.
+# Keep exact known live address guard until new-boot hardware qualification.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 case ${1:-} in
@@ -9,6 +9,7 @@ case ${1:-} in
  *) echo 'Usage: test-live-consys-start.sh start|query [known_hosts]' >&2; exit 2 ;;
 esac
 s=(ssh -i "$HOME/.ssh/id_openstick_lab" -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=5 -o StrictHostKeyChecking=yes -o UserKnownHostsFile="${2:-build/linux-first-boot/pio-clean/known_hosts}" root@10.77.0.2)
+"${s[@]}" 'grep -q " openstick_consys_emi_base " /proc/kallsyms' || { echo "New allocator ABI absent; stop without changing live stick" >&2; exit 2; }
 p=build/lab-consys-start/lab_consys_start.ko
 h=$(sha256sum "$p" | cut -d' ' -f1)
 "${s[@]}" 'set -e; test "$(tr "\000" "\n" </proc/device-tree/compatible | head -1)" = hilan,ufi6735w-v1.1; test "$(cat /sys/module/lab_consys_emi/parameters/window_base)" = 0x4e000000; test "$(cat /sys/block/mmcblk1/ro)" = 1; ! grep -q "^/dev/mmcblk1" /proc/mounts; grep -q "^/dev/mmcblk0p1 /mnt/openstick-sd vfat ro," /proc/mounts; cat >/tmp/lab_consys_start-guarded.ko' < "$p"

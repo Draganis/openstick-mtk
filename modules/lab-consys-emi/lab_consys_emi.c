@@ -15,13 +15,19 @@ static unsigned long long window_base;
 static int get_window(char *buf,const struct kernel_param *kp){return sysfs_emit(buf,"0x%llx\n",window_base);}
 static const struct kernel_param_ops window_ops={.get=get_window};
 module_param_cb(window_base,&window_ops,NULL,0444);
+/* Published only after coherent allocation and full RAM test succeed. */
+u64 openstick_consys_emi_base(void);
+u64 openstick_consys_emi_base(void){return window_base;}
+EXPORT_SYMBOL_GPL(openstick_consys_emi_base);
 static int __init lab_init(void)
 {
  struct platform_device_info info={.name="openstick-consys-emi-lab",.id=PLATFORM_DEVID_NONE,.dma_mask=DMA_BIT_MASK(32)};
  void __iomem *m;u32 *words;size_t i;int ret=0;
  if(!of_machine_is_compatible("hilan,ufi6735w-v1.1"))return -ENODEV;
  m=ioremap(0x10000320,4);if(!m)return -ENOMEM;
- if(readl(m)!=0)ret=-EBUSY;iounmap(m);if(ret)return ret;
+ if(readl(m)!=0)ret=-EBUSY;
+ iounmap(m);
+ if(ret)return ret;
  pdev=platform_device_register_full(&info);if(IS_ERR(pdev))return PTR_ERR(pdev);
  ret=dma_set_mask_and_coherent(&pdev->dev,DMA_BIT_MASK(32));if(ret)goto unregister;
  cpu=dma_alloc_coherent(&pdev->dev,SZ_2M,&dma,GFP_KERNEL);if(!cpu){ret=-ENOMEM;goto unregister;}

@@ -15,6 +15,8 @@
 #include <linux/ktime.h>
 #include <linux/unaligned.h>
 #include "wmt_rx.h"
+#include "emi_layout.h"
+extern u64 openstick_consys_emi_base(void);
 static bool start_cpu;
 module_param(start_cpu,bool,0400);
 static bool query;
@@ -23,9 +25,6 @@ static bool wake;
 module_param(wake,bool,0400);
 static bool sample_pc;
 module_param(sample_pc,bool,0400);
-/* This exact boot's allocator result, confirmed via its read-only sysfs parameter.
- * Do not use this lab binary after reboot or with any other allocation. */
-#define WINDOW 0x4e000000U
 static int btif_wakeup(void __iomem *bt)
 {
  static const u8 expected[]={0x80,0x40,6,0,2,3,2,0,0,3,0,0};
@@ -85,9 +84,11 @@ static int __init lab_init(void)
  struct regmap *spm,*infra,*pmic;struct device_node *np;struct platform_device *pdev;struct regulator *rail;
  unsigned int r,b,v,p1,p2,pc,protect,gate,rail0,rail1=0,mode,sd0,sd1,ack0;int ret,t,i;bool enabled=false,req=false,buf=false,mapped=false,mpu=false;
  void __iomem *emi=NULL,*bt=NULL,*rgu=NULL,*mcu=NULL;
- bool reset_asserted=false,acr_changed=false;u32 reset0=0,acr0=0;struct device *allocation;u32 hcr,hvr,fvr;
+ bool reset_asserted=false,acr_changed=false;u32 reset0=0,acr0=0;u32 hcr,hvr,fvr,region,remap;u64 window;
  if(!of_machine_is_compatible("hilan,ufi6735w-v1.1"))return -ENODEV;
- allocation=bus_find_device_by_name(&platform_bus_type,NULL,"openstick-consys-emi-lab");if(!allocation)return -ENODEV;put_device(allocation);
+ window=openstick_consys_emi_base();
+ ret=openstick_emi_layout(window,&region,&remap);if(ret)return ret;
+ pr_info("openstick EMI verified allocator window=%llx region=%08x remap=%08x\n",window,region,remap);
  spm=syscon_regmap_lookup_by_compatible("mediatek,mt6735-scpsys");if(IS_ERR(spm))return PTR_ERR(spm);
  infra=syscon_regmap_lookup_by_compatible("mediatek,mt6735-infracfg");if(IS_ERR(infra))return PTR_ERR(infra);
  np=of_find_node_by_path("/soc/pwrap@10001000");if(!np)return -ENODEV;pdev=of_find_device_by_node(np);of_node_put(np);if(!pdev)return -ENODEV;
@@ -108,10 +109,10 @@ static int __init lab_init(void)
  ret=regmap_read(infra,0x320,&v);if(ret||v){ret=ret?:-EBUSY;goto rollback;}
  /* MT6735M vendor region6: 64KiB units relative to 0x40000000.
   * d3 forbidden, d2 allowed, d1 forbidden, d0 allowed. Region7 zero. */
- mpu=true;writel(0x0e000e0f,emi+0x190);writel(0x00000a28,emi+0x1b8);
- if(readl(emi+0x190)!=0x0e000e0f||readl(emi+0x1b8)!=0xa28){ret=-EIO;goto rollback;}
- mapped=true;ret=regmap_write(infra,0x320,0x1000|(WINDOW>>20));if(ret)goto rollback;
- ret=regmap_read(infra,0x320,&v);if(ret||v!=0x14e0){ret=ret?:-EIO;goto rollback;}
+ mpu=true;writel(region,emi+0x190);writel(0x00000a28,emi+0x1b8);
+ if(readl(emi+0x190)!=region||readl(emi+0x1b8)!=0xa28){ret=-EIO;goto rollback;}
+ mapped=true;ret=regmap_write(infra,0x320,remap);if(ret)goto rollback;
+ ret=regmap_read(infra,0x320,&v);if(ret||v!=remap){ret=ret?:-EIO;goto rollback;}
  pr_info("openstick EMI region6=%08x permissions=%08x remap=%08x\n",readl(emi+0x190),readl(emi+0x1b8),v);
  ret=regulator_enable(rail);if(ret)goto rollback;enabled=true;usleep_range(200,400);
  ret=regmap_read(pmic,MT6328_VCN18_CON0,&v);if(ret||((v&0x8002)!=0x8002)){ret=ret?:-EIO;goto rollback;}
