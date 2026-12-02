@@ -180,6 +180,66 @@
       "path": "drivers/misc/mediatek/connectivity/common/conn_soc/core/wmt_core.c",
       "git_blob": "57e1499f6a2a2095b4e6d0893a21afee887cad15",
       "sha256": "7dd50b4e3f27c74386105721a2bb0d841f2b6a92971f5a65f56e1b46787b1e54"
+    },
+    {
+      "path": "drivers/misc/mediatek/connectivity/common/conn_soc/core/stp_core.c",
+      "git_blob": "2d3b7129461684a1673c6f10cc83eb8bba22ec01",
+      "sha256": "7bbf3f394f41bee6dc2c4a6324f8db11974d9d7c6f75820b81e48565a39ae1df"
+    },
+    {
+      "path": "drivers/misc/mediatek/connectivity/common/conn_soc/core/include/stp_core.h",
+      "git_blob": "eaa5ce773e3326bd41042d04d863992698809081",
+      "sha256": "bcb02f28d50a58bb681fe2d26c3d3228863702e3d44420beba01b289ac229de0"
+    },
+    {
+      "path": "drivers/misc/mediatek/connectivity/common/conn_soc/core/wmt_ctrl.c",
+      "git_blob": "d67acb4cbdbc0a5278bae696332dc8d1c42e1af8",
+      "sha256": "dc5f0a7f92c4d85f96719f97f23d62cd677665eccee28d57c6ec0b2d137f492b"
+    },
+    {
+      "path": "drivers/misc/mediatek/connectivity/common/conn_soc/core/wmt_lib.c",
+      "git_blob": "fe6fad78ad73af5db384bd507033d561b5e29b56",
+      "sha256": "92b36a01725312a6a61a91a7ba8831c441efcb810a4aa33022532f8be516bd7c"
+    },
+    {
+      "path": "drivers/misc/mediatek/connectivity/common/conn_soc/linux/pri/stp_btif.c",
+      "git_blob": "76debb4674f9ced3b076bfd19a00596bd84ad3fe",
+      "sha256": "5beb0ccefc14d9b4bcf53d661951e5083c6c080ff1dbff39df00c4b5c7fe3c9e"
+    },
+    {
+      "path": "drivers/misc/mediatek/connectivity/common/conn_soc/linux/pri/include/stp_btif.h",
+      "git_blob": "3730fbba6928978f9e7a94618cfefaa877289d97",
+      "sha256": "001b4a0467e76c05d07f79e5a49b3dd52501b8612c29ffb33c74057c657ee373"
+    },
+    {
+      "path": "drivers/misc/mediatek/btif/common/btif_plat.c",
+      "git_blob": "c3fb8e815e74d1207a6979ac1df1a0c849b82704",
+      "sha256": "0ab904e70cad2a34e2b4d654cf3be576dadee05fd2622fc5684f79050009aed2"
+    },
+    {
+      "path": "drivers/misc/mediatek/btif/common/plat_inc/btif_priv.h",
+      "git_blob": "2f49926abef5865bbefa8404c34a2a2e388e41ea",
+      "sha256": "e28e34e40bb870bda27f9794d07bb017822afbc8f54df2d829daebbc52deb0cf"
+    },
+    {
+      "path": "drivers/misc/mediatek/btif/common/plat_inc/btif_pub.h",
+      "git_blob": "03704502ee03a15835e7c70906101619197794ef",
+      "sha256": "d80edd475786c901a84531b855230905b44c9f7c297ba519b6a1349dd66d6240"
+    },
+    {
+      "path": "drivers/misc/mediatek/btif/common/mtk_btif.c",
+      "git_blob": "481bd97ebbbdc8d3ae500a5cef06933222bc7565",
+      "sha256": "24f7c7af4ae0872caeeb5fc33dd79fb1b812d69ae45a3f3561ef646697c90c33"
+    },
+    {
+      "path": "drivers/misc/mediatek/btif/common/mtk_btif_exp.c",
+      "git_blob": "60daee6cccafc0590e685efc019207d934b40e73",
+      "sha256": "81de818c1886e7871248e1094b5182c35ad2916d795bec6ae22fd8b5521a603b"
+    },
+    {
+      "path": "drivers/misc/mediatek/connectivity/common/conn_soc/include/stp_exp.h",
+      "git_blob": "b1b5285638f966ff194db2948371a892b75d234e",
+      "sha256": "f219bd5c3a1392e6459a8f5456faf4e15e498be8a415e893c74378725c5d10e6"
     }
   ]
 }
