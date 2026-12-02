@@ -15,6 +15,12 @@ _start:
  add x17,x17,#4
  cmp x16,x17
  b.eq returned
+ add x17,x17,#8
+ cmp x16,x17
+ b.eq locked
+ add x17,x17,#8
+ cmp x16,x17
+ b.eq put_done
  b terminal
 entry:
  ldr x16,=0x21f300
@@ -29,6 +35,8 @@ entry:
  ldr x16,=0x21f300
  ldr w16,[x16,#136]
  tbnz w16,#31,entry_continue
+ tbnz w16,#30,entry_continue
+ tbnz w16,#29,entry_continue
  cmp w17,w16
  b.hs terminal
 entry_continue:
@@ -56,6 +64,33 @@ returned:
 return_continue:
  /* Reproduce MOV x0,x19 before continuing. */
  mov x0,x19
+ b resume
+locked:
+ ldr x16,=0x21f300
+ ldr w17,[x16,#140]
+ add w17,w17,#1
+ str w17,[x16,#140]
+ ldr w16,[x16,#136]
+ tbz w16,#30,lock_continue
+ and w16,w16,#0xffff
+ cmp w17,w16
+ b.hs terminal
+lock_continue:
+ mov x0,x20
+ b resume
+put_done:
+ ldr x16,=0x21f300
+ ldr w17,[x16,#124]
+ add w17,w17,#1
+ str w17,[x16,#124]
+ ldr w16,[x16,#136]
+ tbz w16,#29,put_continue
+ and w16,w16,#0xffff
+ cmp w17,w16
+ b.hs terminal
+put_continue:
+ ldr x17,=0xffff8000805b92b4
+ msr elr_el3,x17
  b resume
 other:
  mrs x16,esr_el3

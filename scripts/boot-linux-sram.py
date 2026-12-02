@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Volatile single-core Linux boot; expects USB disconnect, does not write storage."""
 import argparse,hashlib,pathlib,struct,usb.core,usb.util,time
-p=argparse.ArgumentParser(description=__doc__);p.add_argument('--launch',action='store_true',required=True);g=p.add_mutually_exclusive_group();g.add_argument('--trace-start-kernel',action='store_true');g.add_argument('--trace',choices=('rest_init','kernel_init','kernel_init_freeable','do_one_initcall','console_on_rootfs','deferred_probe_work_func','deferred_bus_probe','deferred_bus_return','deferred_first_flush_return','setup_arch','init_IRQ','time_init','console_init','run_init_process'));p.add_argument("--initcall-count",type=int,choices=(2,4,8,16,32,64,128,256,512,768,896,919,920,943));p.add_argument("--skip-deferred-probe",action="store_true",help="Diagnostic only: blacklist deferred_probe_initcall");p.add_argument("--deferred-count",type=int,choices=(2,3,4,5,6));p.add_argument("--deferred-stop-on-return",action="store_true");p.add_argument("--deferred-worker-exit",action="store_true",help="Also stop at deferred worker RET");args=p.parse_args()
+p=argparse.ArgumentParser(description=__doc__);p.add_argument('--launch',action='store_true',required=True);g=p.add_mutually_exclusive_group();g.add_argument('--trace-start-kernel',action='store_true');g.add_argument('--trace',choices=('rest_init','kernel_init','kernel_init_freeable','do_one_initcall','console_on_rootfs','deferred_probe_work_func','deferred_bus_probe','deferred_bus_return','deferred_first_flush_return','setup_arch','init_IRQ','time_init','console_init','run_init_process'));p.add_argument("--initcall-count",type=int,choices=(2,4,8,16,32,64,128,256,512,768,896,919,920,943));p.add_argument("--skip-deferred-probe",action="store_true",help="Diagnostic only: blacklist deferred_probe_initcall");p.add_argument("--deferred-count",type=int,choices=(2,3,4,5,6));p.add_argument("--deferred-stop-on-return",action="store_true");p.add_argument("--deferred-worker-exit",action="store_true",help="Also stop at deferred worker RET");p.add_argument("--deferred-post",choices=("lock","put"));args=p.parse_args()
 assert not args.initcall_count or args.trace=="do_one_initcall"
+assert not args.deferred_post or (args.deferred_count and not args.deferred_stop_on_return and not args.deferred_worker_exit)
 assert not args.deferred_stop_on_return or args.deferred_count
 assert not args.deferred_worker_exit or (args.deferred_count and not args.deferred_stop_on_return)
 assert not args.deferred_count or (not args.trace and not args.trace_start_kernel and not args.initcall_count and not args.skip_deferred_probe)
@@ -58,7 +59,7 @@ try:
  test[0x1b00:0x1c00]=bytes(256)
  if args.deferred_count:
   code=(out/"count/deferred-count.bin").read_bytes();assert len(code)<=512;test[0x2300:0x2300+len(code)]=code
-  struct.pack_into("<I",test,0x1b00+136,args.deferred_count|(0x80000000 if args.deferred_stop_on_return else 0))
+  struct.pack_into("<I",test,0x1b00+136,args.deferred_count|(0x80000000 if args.deferred_stop_on_return else 0)|({"lock":0x40000000,"put":0x20000000}.get(args.deferred_post,0)))
  if args.initcall_count:struct.pack_into("<I",test,0x1b00+132,args.initcall_count)
  trace_original={}
  launched=False
@@ -66,6 +67,7 @@ try:
   if trace_name or args.deferred_count:
    ref=pathlib.Path('build/sd-staging/KERNEL.BIN').read_bytes()
    sites=[(trace_name,trace_offsets[trace_name])] if trace_name else [('deferred_bus_probe',0x5b9328),('deferred_bus_return',0x5b932c)]
+   if args.deferred_post:sites.extend([('deferred_lock_return',0x5b9334),('deferred_put_return',0x5b933c)])
    if args.deferred_worker_exit:sites.append(('deferred_worker_exit',0x5b92d8))
    sites.append(('panic',0x15390))
    patches={}
@@ -73,7 +75,7 @@ try:
     page=offset&~255;pos=offset-page;addr=0x48000000+page
     if addr not in patches:
      original=read(addr,256);assert original==ref[page:page+256];trace_original[addr]=original;patches[addr]=bytearray(original)
-    assert trace_original[addr][pos:pos+4]==bytes.fromhex({'deferred_bus_probe':'9afcff97','deferred_bus_return':'e00313aa','deferred_first_flush_return':'77760439','deferred_worker_exit':'c0035fd6'}.get(name,'3f2303d5'))
+    assert trace_original[addr][pos:pos+4]==bytes.fromhex({'deferred_bus_probe':'9afcff97','deferred_bus_return':'e00313aa','deferred_first_flush_return':'77760439','deferred_worker_exit':'c0035fd6','deferred_lock_return':'e00314aa','deferred_put_return':'deffff17'}.get(name,'3f2303d5'))
     patches[addr][pos:pos+4]=bytes.fromhex('63ea09d4')
     print('KERNEL_TRACE_SITE',name,hex(0x48000000+offset),flush=True)
    for addr,patch in patches.items():
