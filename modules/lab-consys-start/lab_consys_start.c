@@ -14,9 +14,15 @@
 #include <linux/ioport.h>
 #include <linux/ktime.h>
 #include <linux/unaligned.h>
+#include <linux/firmware.h>
+#include <crypto/sha2.h>
+#include <linux/slab.h>
+#include <linux/hex.h>
 #include "wmt_rx.h"
 #include "emi_layout.h"
 extern u64 openstick_consys_emi_base(void);
+static bool reference_patch;
+module_param(reference_patch,bool,0400);
 static bool start_cpu;
 module_param(start_cpu,bool,0400);
 static bool query;
@@ -88,6 +94,46 @@ static int btif_exchange(void __iomem *bt,u32 addr,u32 *answer)
  *answer=get_unaligned_le32(rx.bytes+16);
  pr_info("openstick WMT MATCH address=%08x value=%08x\n",addr,*answer);return 0;
 }
+/* Explicit experimental complete OrangePi E1 set, never mix with original. */
+static int btif_reference_patch(void __iomem *bt,struct device *dev)
+{
+ static const char *names[]={"openstick/ROMv2_lm_patch_1_1_hdr.bin","openstick/ROMv2_lm_patch_1_0_hdr.bin"};
+ static const char *hashes[]={"3dc8d0f6bad90999e5dcc34cfaa76fefbff69d981bb2b7bd1cd79103caf40a16","7af862cabb85a2ba80cd6ccf477fd414d9e9d85542bf896c2fa3c45867056176"};
+ static const size_t sizes[]={61688,128208};
+ static const u8 address_ack[]={0x80,0x40,8,0,2,8,4,0,0,0,0,1,0,0};
+ static const u8 patch_ack[]={0x80,0x40,5,0,2,1,1,0,0,0,0};
+ static const u8 reset_tx[]={0x80,0x40,5,0,1,7,1,0,4,0,0};
+ static const u8 reset_ack[]={0x80,0x40,5,0,2,7,1,0,0,0,0};
+ const struct firmware *fw[2]={NULL,NULL};struct wmt_rx rx;
+ u8 digest[32],want[32],*tx;size_t off,n;int i,j,ret;
+ tx=kmalloc(1011,GFP_KERNEL);if(!tx)return -ENOMEM;
+ for(i=0;i<2;i++){
+  ret=request_firmware_direct(&fw[i],names[i],dev);if(ret)goto out;
+  if(fw[i]->size!=sizes[i]){ret=-EINVAL;goto out;}
+  sha256(fw[i]->data,fw[i]->size,digest);
+  ret=hex2bin(want,hashes[i],32);if(ret||memcmp(digest,want,32)){ret=-EBADMSG;goto out;}
+ }
+ for(i=0;i<2;i++){
+  const u8 *b=fw[i]->data;
+  u8 addr[]={0x80,0x40,20,0,1,8,16,0,1,1,0,1,0x40,2,9,2,0,0,0,0,255,255,255,255,0,0};
+  for(j=0;j<2;j++){
+   if(j){addr[12]=0xc8;memcpy(addr+17,b+25,3);}
+   ret=btif_transaction(bt,addr,sizeof(addr),address_ack,sizeof(address_ack),&rx);if(ret)goto out;
+  }
+  for(off=28;off<fw[i]->size;off+=n){
+   n=min_t(size_t,1000,fw[i]->size-off);
+   tx[0]=0x80;tx[1]=0x40|((n+5)>>8);tx[2]=(n+5)&255;tx[3]=0;tx[4]=1;tx[5]=1;
+   put_unaligned_le16(n+1,tx+6);tx[8]=off+n==fw[i]->size?3:off==28?1:2;
+   memcpy(tx+9,b+off,n);tx[9+n]=0;tx[10+n]=0;
+   ret=btif_transaction(bt,tx,n+11,patch_ack,sizeof(patch_ack),&rx);
+   if(ret){pr_err("openstick reference patch %d offset %zu failed %d\n",i+1,off,ret);goto out;}
+  }
+  pr_info("openstick reference patch %d all fragments ACKed\n",i+1);
+  ret=btif_transaction(bt,reset_tx,sizeof(reset_tx),reset_ack,sizeof(reset_ack),&rx);if(ret)goto out;
+  pr_info("openstick reference patch %d reset ACKed\n",i+1);
+ }
+ out:for(i=0;i<2;i++)if(fw[i])release_firmware(fw[i]);kfree(tx);return ret;
+}
 #define REQ 0x014
 #define PCM13 0x3b4
 #define BUF 0x614
@@ -100,6 +146,7 @@ static int __init lab_init(void)
  unsigned int r,b,v,p1,p2,pc,protect,gate,rail0,rail1=0,mode,sd0,sd1,ack0;int ret,t,i;bool enabled=false,req=false,buf=false,mapped=false,mpu=false;
  void __iomem *emi=NULL,*bt=NULL,*rgu=NULL,*mcu=NULL;
  bool reset_asserted=false,acr_changed=false;u32 reset0=0,acr0=0;u32 hcr,hvr,fvr,region,remap;u64 window;
+ if(reference_patch&&(!start_cpu||!query))return -EINVAL;
  if(!of_machine_is_compatible("hilan,ufi6735w-v1.1"))return -ENODEV;
  window=openstick_consys_emi_base();
  ret=openstick_emi_layout(window,&region,&remap);if(ret)return ret;
@@ -178,6 +225,7 @@ static int __init lab_init(void)
   ret=btif_exchange(bt,0x80000000,&hvr);if(ret)goto rollback;
   ret=btif_exchange(bt,0x80000004,&fvr);if(ret)goto rollback;
   pr_info("openstick WMT VERSIONS HCR=%08x HVR=%08x FVR=%08x\n",hcr,hvr,fvr);
+  if(reference_patch){ret=btif_reference_patch(bt,&pdev->dev);if(ret)goto rollback;}
  }
 rollback:
  if(reset_asserted&&rgu){writel(0x88000000|reset0,rgu+0x18);if(readl(rgu+0x18)!=reset0)ret=-EIO;}
