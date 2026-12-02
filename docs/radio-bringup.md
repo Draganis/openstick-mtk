@@ -158,3 +158,7 @@ Added explicit reference_patch=1 experiment, pinned complete OrangePi E1 patch p
 ### Offline STP full-mode framing (2026-12-02)
 
 Vendor stp_core.c confirms three-bit sequence and ACK fields, additive header checksum, four-byte ACK-only packets and little-endian payload CRC. Added a standalone WMT-channel codec with injected CRC callback and strict length/checksum checks. Host tests cover all 64 sequence/ACK combinations, 1011 truncated prefixes, corrupt payload checksum and the initial ACK-only frame. The test checksum is synthetic, not MediaTek CRC16: the osal_crc16 implementation is not present in the inspected vendor subset. No live transport integration, retransmission, mode switch or hardware test yet.
+
+### Vendor CRC and offline stop-and-wait session (2026-12-02)
+
+Retrieved conn_soc/linux/pub/osal.c from pinned revision fd56f2dfa7b44175599189a56b057a51cfebcc1d; git blob 843db3770958f827eed47ca5ea0f59316007d849 matches vendor tree. CRC-16/ARC reflected polynomial a001, initial zero, little-endian trailer. Independently checked all 256 vendor table entries against bitwise algorithm and golden vector 123456789 -> bb3d. Added strict single-outstanding-frame session with modulo-eight TX/RX sequence, ACK-only generation and invalid ACK/duplicate rejection. Host tests passed 24 transactions and three wraps, plus previous framing regression. This is a deliberately restricted offline subset, not the vendor sliding window, duplicate recovery or live kernel transport. No hardware changes.
