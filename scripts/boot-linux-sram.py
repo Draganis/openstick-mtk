@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Volatile single-core Linux boot; expects USB disconnect, does not write storage."""
 import argparse,hashlib,pathlib,struct,usb.core,usb.util,time
-p=argparse.ArgumentParser(description=__doc__);p.add_argument('--launch',action='store_true',required=True);g=p.add_mutually_exclusive_group();g.add_argument('--trace-start-kernel',action='store_true');g.add_argument('--trace',choices=('rest_init','kernel_init','kernel_init_freeable','do_one_initcall','console_on_rootfs','setup_arch','init_IRQ','time_init','console_init','run_init_process'));p.add_argument("--initcall-count",type=int,choices=(2,4,8,16,32,64,128,256));args=p.parse_args()
+p=argparse.ArgumentParser(description=__doc__);p.add_argument('--launch',action='store_true',required=True);g=p.add_mutually_exclusive_group();g.add_argument('--trace-start-kernel',action='store_true');g.add_argument('--trace',choices=('rest_init','kernel_init','kernel_init_freeable','do_one_initcall','console_on_rootfs','setup_arch','init_IRQ','time_init','console_init','run_init_process'));p.add_argument("--initcall-count",type=int,choices=(2,4,8,16,32,64,128,256,512,768,896,919,920,943));p.add_argument("--skip-deferred-probe",action="store_true",help="Diagnostic only: blacklist deferred_probe_initcall");args=p.parse_args()
 assert not args.initcall_count or args.trace=="do_one_initcall"
 trace_name='start_kernel' if args.trace_start_kernel else args.trace
 trace_offsets={'start_kernel':0xfc0800,'rest_init':0x9b31ec,'kernel_init':0x9b32f0,'kernel_init_freeable':0xfc0fac,'do_one_initcall':0x240e4,'console_on_rootfs':0xfc0f40,'setup_arch':0xfc38a4,'init_IRQ':0xfc3230,'time_init':0xfc3e98,'console_init':0xfcefc0,'run_init_process':0x14360}
@@ -40,7 +40,7 @@ def guard():assert read(0x40200000,256)==image[:256]
 try:
  guard();old=read(BASE,SIZE);assert read(BASE,SIZE)==old
  out=pathlib.Path('build/linux-first-boot');(out/f'sram-original-{x.address}-{time.time_ns()}.bin').write_bytes(old)
- dt=(out/'board.dtb').read_bytes();assert dt[:4]==bytes.fromhex('d00dfeed') and struct.unpack_from('>I',dt,4)[0]==len(dt) and len(dt)<=16384
+ dt=(out/('board-skip-deferred.dtb' if args.skip_deferred_probe else 'board.dtb')).read_bytes();assert dt[:4]==bytes.fromhex('d00dfeed') and struct.unpack_from('>I',dt,4)[0]==len(dt) and len(dt)<=16384
  original_dt=read(0x4a200000,16384)
  assert original_dt[:14016]==pathlib.Path('build/sd-staging/BOARD.DTB').read_bytes()
  for name,a,n in (('KERNEL.BIN',0x48000000,19415048),('INITRD.GZ',0x4a000000,1802142)):
