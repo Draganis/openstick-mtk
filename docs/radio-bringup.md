@@ -162,3 +162,7 @@ Vendor stp_core.c confirms three-bit sequence and ACK fields, additive header ch
 ### Vendor CRC and offline stop-and-wait session (2026-12-02)
 
 Retrieved conn_soc/linux/pub/osal.c from pinned revision fd56f2dfa7b44175599189a56b057a51cfebcc1d; git blob 843db3770958f827eed47ca5ea0f59316007d849 matches vendor tree. CRC-16/ARC reflected polynomial a001, initial zero, little-endian trailer. Independently checked all 256 vendor table entries against bitwise algorithm and golden vector 123456789 -> bb3d. Added strict single-outstanding-frame session with modulo-eight TX/RX sequence, ACK-only generation and invalid ACK/duplicate rejection. Host tests passed 24 transactions and three wraps, plus previous framing regression. This is a deliberately restricted offline subset, not the vendor sliding window, duplicate recovery or live kernel transport. No hardware changes.
+
+### ARM64 kernel compilation of STP codec (2026-12-02)
+
+Included stp_full.h in lab_consys_start and its build script. Explicit stp_selftest=1 branch runs CRC golden vector and 24 synthetic session exchanges before any platform/MMIO setup; rejects combination with hardware experiment parameters. Existing mandatory transport unchanged. Both modules cross-built against verified diagnostic kernel; start module SHA256 24f0ea2c412850771d0c54ac6e6b51f72170575571cbc9eaac30fafcefa89d22. Host session regression passed. Kernel selftest compiled but not executed on target; full-mode MMIO transport and mode transition not yet integrated. No live hardware changes.

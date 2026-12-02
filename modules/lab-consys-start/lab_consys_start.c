@@ -20,7 +20,27 @@
 #include <linux/hex.h>
 #include "wmt_rx.h"
 #include "emi_layout.h"
+#include "stp_full.h"
 extern u64 openstick_consys_emi_base(void);
+static bool stp_selftest;
+module_param(stp_selftest,bool,0400);
+static int stp_kernel_selftest(void)
+{
+ struct stp_session s={0};
+ struct stp_full_frame f;
+ const u8 payload[]={2,1,1,0,0};
+ u8 tx[16],rx[16];
+ unsigned int i;
+ if(stp_vendor_crc((const u8 *)"123456789",9)!=0xbb3d)return -EINVAL;
+ for(i=0;i<24;i++){
+  if(stp_session_send(&s,tx,sizeof(tx),payload,sizeof(payload))!=11)return -EINVAL;
+  if(stp_full_encode(rx,sizeof(rx),i&7,i&7,payload,sizeof(payload),stp_vendor_crc)!=11)return -EINVAL;
+  if(stp_session_receive(&s,rx,11,&f)!=1||s.pending)return -EINVAL;
+  if(stp_session_ack(&s,tx,sizeof(tx))!=4||(tx[0]&7)!=(i&7))return -EINVAL;
+ }
+ pr_info("openstick STP offline kernel selftest PASS\n");
+ return 0;
+}
 static bool reference_patch;
 module_param(reference_patch,bool,0400);
 static bool start_cpu;
@@ -146,6 +166,7 @@ static int __init lab_init(void)
  unsigned int r,b,v,p1,p2,pc,protect,gate,rail0,rail1=0,mode,sd0,sd1,ack0;int ret,t,i;bool enabled=false,req=false,buf=false,mapped=false,mpu=false;
  void __iomem *emi=NULL,*bt=NULL,*rgu=NULL,*mcu=NULL;
  bool reset_asserted=false,acr_changed=false;u32 reset0=0,acr0=0;u32 hcr,hvr,fvr,region,remap;u64 window;
+ if(stp_selftest){if(start_cpu||query||reference_patch||wake||sample_pc)return -EINVAL;return stp_kernel_selftest();}
  if(reference_patch&&(!start_cpu||!query))return -EINVAL;
  if(!of_machine_is_compatible("hilan,ufi6735w-v1.1"))return -ENODEV;
  window=openstick_consys_emi_base();
