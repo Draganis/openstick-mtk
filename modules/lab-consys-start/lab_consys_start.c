@@ -50,6 +50,12 @@ static bool full_patch;
 module_param(full_patch,bool,0400);
 static bool patch_no_clock;
 module_param(patch_no_clock,bool,0400);
+static bool inter_patch_probe;
+module_param(inter_patch_probe,bool,0400);
+static bool stage_trace;
+module_param(stage_trace,bool,0400);
+static bool rom_heartbeat;
+module_param(rom_heartbeat,bool,0400);
 static bool early_cal_rails;
 module_param(early_cal_rails,bool,0400);
 static bool direct_cal;
@@ -236,6 +242,48 @@ static int patch_exchange(void __iomem *bt,struct stp_session *s,
  if(s)return full_exchange(bt,s,tx+4,tn-6,ack+4,an-6);
  return btif_transaction(bt,tx,tn,ack,an,rx);
 }
+/* Stage capture is bounded and buffered, to avoid printk latency between
+ * WMT reset and the next request. Trace sample is not an atomic MCU snapshot. */
+struct trace_sample {
+ const char *phase;u64 ns;u32 pc,lsr;unsigned int tx,rx,pending;
+ u8 ctrl[0x48],trace[64];int ret;
+};
+static struct trace_sample samples[32];
+static unsigned int sample_count;
+static void record_stage(const char *phase,void __iomem *mcu,void __iomem *bt,struct stp_session *s)
+{
+ struct trace_sample *v;
+ if(!stage_trace||sample_count>=ARRAY_SIZE(samples))return;
+ v=&samples[sample_count++];v->phase=phase;v->ns=ktime_get_ns();
+ v->pc=readl(mcu+0x160);v->lsr=readl(bt+0x14);
+ if(s){v->tx=s->tx;v->rx=s->rx;v->pending=s->pending;}
+ v->ret=openstick_consys_emi_snapshot(0x80000,v->ctrl,sizeof(v->ctrl));
+ if(!v->ret)v->ret=openstick_consys_emi_snapshot(0x80400,v->trace,sizeof(v->trace));
+}
+static void dump_stages(void)
+{
+ unsigned int i,j,n;char msg[65];struct trace_sample *v;
+ for(i=0;i<sample_count;i++){
+  v=&samples[i];n=min_t(unsigned int,get_unaligned_le32(v->ctrl+0x24),sizeof(v->trace));
+  for(j=0;j<n;j++){u8 c=v->trace[j];msg[j]=(c>=32&&c<=126)?c:'.';}msg[n]=0;
+  pr_info("openstick stage %s ns=%llu pc=%08x lsr=%02x tx=%u rx=%u pending=%u trace_start=%08x trace_len=%08x trace_idx=%u snapshot_ret=%d text=%s\n",v->phase,v->ns,v->pc,v->lsr,v->tx,v->rx,v->pending,get_unaligned_le32(v->ctrl+0x1c),get_unaligned_le32(v->ctrl+0x20),get_unaligned_le32(v->ctrl+0x24),v->ret,msg);
+ }
+}
+static int heartbeat_series(void __iomem *bt,struct stp_session *s,void __iomem *mcu,bool patched)
+{
+ static const u8 q[]={1,8,16,0,2,1,0,1,8,0,0,0x80,0,0,0,0,0xff,0xff,0,0};
+ static const u8 e[]={2,8,12,0,0,0,0,1,8,0,0,0x80,0x35,3,0,0};
+ static const unsigned int delays[]={1,5,20,200,1000,2000};
+ unsigned int i;int ret;
+ for(i=0;i<ARRAY_SIZE(delays);i++){
+  msleep(delays[i]);record_stage(patched?"patched-pre-HCR":"rom-pre-HCR",mcu,bt,s);
+  ret=full_exchange(bt,s,q,sizeof(q),e,sizeof(e));
+  record_stage(patched?"patched-post-HCR":"rom-post-HCR",mcu,bt,s);
+  pr_info("openstick %s heartbeat %u delay_ms=%u ret=%d\n",patched?"patched":"ROM",i+1,delays[i],ret);
+  if(ret)return ret;
+ }
+ return 0;
+}
 /* Small fixed-size snapshots; log metadata, not calibration or whole RAM. */
 static void snapshot_emi(const char *phase)
 {
@@ -298,7 +346,7 @@ static int cal_rails_on(struct regmap *pmic,bool *owned)
  off:return cal_rails_off(pmic,owned,ret);
 }
 /* Explicit experimental complete OrangePi E1 set, never mix with original. */
-static int btif_reference_patch(void __iomem *bt,struct device *dev,struct stp_session *session,struct regmap *pmic,bool *cal_owned)
+static int btif_reference_patch(void __iomem *bt,struct device *dev,struct stp_session *session,struct regmap *pmic,bool *cal_owned,void __iomem *mcu)
 {
  static const char *names[]={"openstick/ROMv2_lm_patch_1_1_hdr.bin","openstick/ROMv2_lm_patch_1_0_hdr.bin"};
  static const char *hashes[]={"3dc8d0f6bad90999e5dcc34cfaa76fefbff69d981bb2b7bd1cd79103caf40a16","7af862cabb85a2ba80cd6ccf477fd414d9e9d85542bf896c2fa3c45867056176"};
@@ -320,6 +368,7 @@ static int btif_reference_patch(void __iomem *bt,struct device *dev,struct stp_s
  if(patch_no_clock)pr_info("openstick patch experiment: no optional MCU clock changes\n");
  for(i=0;i<2;i++){
   const u8 *b=fw[i]->data;
+  record_stage(i?"patch2-before-transfer":"patch1-before-transfer",mcu,bt,session);
   u8 addr[]={0x80,0x40,20,0,1,8,16,0,1,1,0,1,0x40,2,9,2,0,0,0,0,255,255,255,255,0,0};
   for(j=0;j<2;j++){
    if(j){addr[12]=0xc8;memcpy(addr+17,b+25,3);}
@@ -334,11 +383,18 @@ static int btif_reference_patch(void __iomem *bt,struct device *dev,struct stp_s
    if(ret){pr_err("openstick reference patch %d offset %zu failed %d\n",i+1,off,ret);goto out;}
   }
   pr_info("openstick reference patch %d all fragments ACKed\n",i+1);
-  compare_emi_patch(fw[i],i?0x60000:0xe0000,"before-reset");
+  if(!stage_trace)compare_emi_patch(fw[i],i?0x60000:0xe0000,"before-reset");
+  record_stage(i?"patch2-before-reset":"patch1-before-reset",mcu,bt,session);
   if(i==1&&early_cal_rails){ret=cal_rails_on(pmic,cal_owned);if(ret)goto out;pr_info("openstick early calibration rails prepared before final reset\n");}
   ret=patch_exchange(bt,session,reset_tx,sizeof(reset_tx),reset_ack,sizeof(reset_ack),&rx);if(ret)goto out;
   pr_info("openstick reference patch %d reset ACKed\n",i+1);
-  if(i==0)compare_emi_patch(fw[0],0xe0000,"after-first-reset");
+  record_stage(i?"patch2-after-reset":"patch1-after-reset",mcu,bt,session);
+  if(i==0&&!stage_trace)compare_emi_patch(fw[0],0xe0000,"after-first-reset");
+  if(i==0&&inter_patch_probe){
+   pr_info("openstick first patch inter-reset heartbeat series\n");
+   ret=heartbeat_series(bt,session,mcu,true);if(ret)goto out;
+   pr_info("openstick first patch heartbeat series completed\n");
+  }
  }
  if(session&&!patch_no_clock)ret=btif_clock_range(bt,session,2,4);
  if(patch_no_clock&&!direct_cal){
@@ -347,6 +403,7 @@ static int btif_reference_patch(void __iomem *bt,struct device *dev,struct stp_s
   const u8 e[]={2,8,12,0,0,0,0,1,8,0,0,0x80,0x35,3,0,0};
   ret=full_exchange(bt,session,q,sizeof(q),e,sizeof(e));
   if(!ret)pr_info("openstick post-patch WMT HCR matched\n");
+  record_stage("patch-pair-first-HCR",mcu,bt,session);
  }
  out:for(i=0;i<2;i++)if(fw[i])release_firmware(fw[i]);kfree(tx);return ret;
 }
@@ -438,7 +495,10 @@ static int __init lab_init(void)
  bool reset_asserted=false,acr_changed=false,cal_owned=false;u32 reset0=0,acr0=0;u32 hcr,hvr,fvr,region,remap;u64 window;
  if(early_cal_rails&&!direct_cal)return -EINVAL;
  if(direct_cal&&(!post_patch_init||post_patch_filter||post_patch_wake))return -EINVAL;
- if(emi_diag&&!full_patch)return -EINVAL;
+ if(inter_patch_probe&&(!stage_trace||!full_patch||!patch_no_clock||rom_heartbeat))return -EINVAL;
+ if(stage_trace&&(!emi_diag||!full_probe||direct_cal||post_patch_init||clock_probe))return -EINVAL;
+ if(rom_heartbeat&&!stage_trace)return -EINVAL;
+ if(emi_diag&&!full_patch&&!stage_trace)return -EINVAL;
  if(post_patch_wake&&(!post_patch_init||post_patch_filter))return -EINVAL;
  if(post_patch_filter&&!post_patch_init)return -EINVAL;
  if(post_patch_init&&!patch_no_clock)return -EINVAL;
@@ -526,10 +586,22 @@ static int __init lab_init(void)
   ret=btif_exchange(bt,0x80000000,&hvr);if(ret)goto rollback;
   ret=btif_exchange(bt,0x80000004,&fvr);if(ret)goto rollback;
   pr_info("openstick WMT VERSIONS HCR=%08x HVR=%08x FVR=%08x\n",hcr,hvr,fvr);
-  if(full_probe){struct stp_session session={0};ret=btif_full_probe(bt,&session);if(ret)goto rollback;if(clock_probe){ret=btif_clock_range(bt,&session,0,4);if(ret)goto rollback;}if(full_patch){ret=btif_reference_patch(bt,&pdev->dev,&session,pmic,&cal_owned);if(ret)goto rollback;if(post_patch_init){ret=btif_post_patch_init(bt,&session,pmic,mcu,&cal_owned);if(ret)goto rollback;}}}
-  if(reference_patch){ret=btif_reference_patch(bt,&pdev->dev,NULL,pmic,&cal_owned);if(ret)goto rollback;}
+  if(full_probe){
+   struct stp_session session={0};
+   record_stage("ROM-mandatory",mcu,bt,NULL);
+   ret=btif_full_probe(bt,&session);if(ret)goto rollback;
+   record_stage("ROM-full-DLM",mcu,bt,&session);
+   if(rom_heartbeat){ret=heartbeat_series(bt,&session,mcu,false);if(ret)goto rollback;}
+   if(clock_probe){ret=btif_clock_range(bt,&session,0,4);if(ret)goto rollback;}
+   if(full_patch){ret=btif_reference_patch(bt,&pdev->dev,&session,pmic,&cal_owned,mcu);if(ret)goto rollback;
+    if(stage_trace){ret=heartbeat_series(bt,&session,mcu,true);if(ret)goto rollback;}
+    if(post_patch_init){ret=btif_post_patch_init(bt,&session,pmic,mcu,&cal_owned);if(ret)goto rollback;}
+   }
+  }
+  if(reference_patch){ret=btif_reference_patch(bt,&pdev->dev,NULL,pmic,&cal_owned,mcu);if(ret)goto rollback;}
  }
 rollback:
+ dump_stages();
  if(cal_owned)ret=cal_rails_off(pmic,&cal_owned,ret);
  if(emi_diag&&mapped){snapshot_emi("before-rollback");if(mcu&&enabled&&buf)pr_info("openstick final MCU PC=%08x\n",readl(mcu+0x160));pr_info("openstick live EMI MPU status=%08x target=%08x\n",readl(emi+0x1f0),readl(emi+0x1f8));}
  if(reset_asserted&&rgu){writel(0x88000000|reset0,rgu+0x18);if(readl(rgu+0x18)!=reset0)ret=-EIO;}
