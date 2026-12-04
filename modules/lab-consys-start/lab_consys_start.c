@@ -49,6 +49,12 @@ static bool full_patch;
 module_param(full_patch,bool,0400);
 static bool patch_no_clock;
 module_param(patch_no_clock,bool,0400);
+static bool post_patch_wake;
+module_param(post_patch_wake,bool,0400);
+static bool post_patch_filter;
+module_param(post_patch_filter,bool,0400);
+static bool post_patch_init;
+module_param(post_patch_init,bool,0400);
 static bool reference_patch;
 module_param(reference_patch,bool,0400);
 static bool start_cpu;
@@ -138,7 +144,7 @@ static int full_exchange(void __iomem *bt,struct stp_session *s,
  struct stp_full_frame f;int r;ktime_t until;
  r=stp_session_send(s,tx,sizeof(tx),cmd,cn);if(r<0)return r;
  r=full_write(bt,tx,r);if(r){pr_err("openstick STP TX failed opcode=%02x ret=%d\n",cmd[1],r);return r;}
- until=ktime_add_ms(ktime_get(),1500);
+ until=ktime_add_ms(ktime_get(),cmd[1]==0x14?12000:1500);
  while(ktime_before(ktime_get(),until)){
   if(!(readl(bt+0x14)&1)){usleep_range(50,100);continue;}
   if(n>=sizeof(rx))return -EOVERFLOW;
@@ -273,6 +279,99 @@ static int btif_reference_patch(void __iomem *bt,struct device *dev,struct stp_s
  }
  out:for(i=0;i<2;i++)if(fw[i])release_firmware(fw[i]);kfree(tx);return ret;
 }
+/* Physical BTIF wake pulse, not UART FF. No outstanding STP TX allowed.
+ * Accept and ACK only exact sequenced WMT wake event; log other frames. */
+static int full_wake(void __iomem *bt,struct stp_session *s)
+{
+ static const u8 e[]={2,3,2,0,0,3};
+ u8 rx[128],ack[4];unsigned int n=0,target=0,len;struct stp_full_frame f;
+ int ret;ktime_t until;
+ if(s->pending)return -EBUSY;
+ writel(0,bt+0x64);usleep_range(64,96);writel(1,bt+0x64);wmb();
+ until=ktime_add_ms(ktime_get(),1500);
+ while(ktime_before(ktime_get(),until)){
+  if(!(readl(bt+0x14)&1)){usleep_range(50,100);continue;}
+  if(n>=sizeof(rx))return -EOVERFLOW;
+  rx[n++]=readl(bt)&255;
+  if(n==4){len=((rx[1]&15)<<8)|rx[2];target=len?len+6:4;if(target>sizeof(rx))return -EOVERFLOW;}
+  if(target&&n==target){
+   print_hex_dump(KERN_INFO,"openstick full wake RX ",DUMP_PREFIX_NONE,16,1,rx,n,false);
+   ret=stp_full_decode(rx,n,&f,stp_vendor_crc);if(ret)return ret;
+   if(f.len!=sizeof(e)||memcmp(f.payload,e,sizeof(e)))return -EPROTO;
+   ret=stp_session_receive(s,rx,n,&f);if(ret!=1)return ret<0?ret:-EPROTO;
+   ret=stp_session_ack(s,ack,sizeof(ack));if(ret<0)return ret;
+   ret=full_write(bt,ack,ret);if(ret)return ret;
+   pr_info("openstick full-mode wake event matched\n");return 0;
+  }
+ }
+ pr_info("openstick full-mode wake timeout bytes=%u\n",n);
+ return n?-ETIMEDOUT:0; /* no bytes: one subsequent HCR probe is safe */
+}
+/* Post-patch initialization: exact MT0335 vendor tables and original
+ * WMT_SOC.cfg (ant mode 1, co-clock flag 3). No RF test-mode command. */
+static int btif_post_patch_init(void __iomem *bt,struct stp_session *s,struct regmap *pmic,void __iomem *mcu)
+{
+ static const u8 filter[]={0x01,0x10,0x45,0x00,0x11,0x00,0x00,0x01,0x00,0x11,0x11,0x16,0x00,0x00,0x00,0x00,0x00,0x63,0x63,0x63,0x00,0x39,0x43,0x63,0x63,0x02,0x02,0x03,0x00,0x01,0x01,0x01,0x01,0x0E,0x0E,0x0E,0x00,0x0A,0x0C,0x0E,0x0E,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00};
+ static const u8 freq[]={0x01,0x10,0x21,0x00,0x12,0xFC,0x08,0x15,0x09,0x2E,0x09,0x47,0x09,0xC4,0x09,0xD4,0x09,0xE3,0x09,0x5A,0x0A,0x14,0x09,0x2D,0x09,0x46,0x09,0x60,0x09,0xD3,0x09,0xE2,0x09,0x59,0x0A,0x8B,0x0A};
+ static const u8 lte[]={1,0x10,2,0,0x15,1},evt[]={2,0x10,1,0,0};
+ static const u8 cal[]={1,0x14,1,0,1},ce[]={2,0x14,2,0,0,1};
+ static const u8 ant[]={1,0x10,2,0,1,1};
+ static const u8 clk[]={1,0x0a,2,0,8,3},clke[]={2,0x0a,1,0,0};
+ static const u8 q[]={1,8,16,0,2,1,0,1,8,0,0,0x80,0,0,0,0,0xff,0xff,0,0};
+ static const u8 e[]={2,8,12,0,0,0,0,1,8,0,0,0x80,0x35,3,0,0};
+ static const unsigned int regs[]={MT6328_VCN33_CON0,MT6328_VCN33_CON1,MT6328_VCN33_CON2,MT6328_ADLDO_ANA_CON6};
+ static const unsigned int expected[]={0x100,0,0,0x8000};
+ unsigned int v;int ret,t,i;
+ if(post_patch_filter){
+ ret=full_exchange(bt,s,filter,sizeof(filter),evt,sizeof(evt));if(ret)return ret;
+ pr_info("openstick post-patch LTE/WLAN filter matched\n");
+ ret=full_exchange(bt,s,freq,sizeof(freq),evt,sizeof(evt));if(ret)return ret;
+ pr_info("openstick post-patch LTE frequency table matched\n");
+ ret=full_exchange(bt,s,lte,sizeof(lte),evt,sizeof(evt));if(ret)return ret;
+ pr_info("openstick post-patch LTE project flag matched\n");
+ } else pr_info("openstick skip optional LTE/WLAN filter tables\n");
+ for(i=0;i<2;i++){
+  pr_info("openstick post-patch PC before idle=%08x\n",readl(mcu+0x160));
+  msleep(200);
+  pr_info("openstick post-patch PC after idle=%08x LSR=%08x\n",readl(mcu+0x160),readl(bt+0x14));
+  if(post_patch_wake){ret=full_wake(bt,s);if(ret)return ret;pr_info("openstick post-patch PC after wake=%08x\n",readl(mcu+0x160));}
+  ret=full_exchange(bt,s,q,sizeof(q),e,sizeof(e));if(ret){pr_info("openstick post-patch PC after timeout=%08x\n",readl(mcu+0x160));return ret;}
+  pr_info("openstick pre-calibration HCR heartbeat %d/2 matched\n",i+1);
+ }
+ /* Both VCN33 rails as in vendor calibration: bit1 SW enable, bit3 HW control.
+  * Existing selector 3.3V; no voltage changes, no competing regulator driver. */
+ for(i=0;i<ARRAY_SIZE(regs);i++){
+  ret=regmap_read(pmic,regs[i],&v);if(ret)return ret;
+  if(v!=expected[i])return -EBUSY;
+ }
+ ret=regmap_update_bits(pmic,regs[2],BIT(1),BIT(1));if(ret)goto off;
+ ret=regmap_update_bits(pmic,regs[1],BIT(1),BIT(1));if(ret)goto off;
+ msleep(20);
+ ret=regmap_read(pmic,regs[0],&v);if(ret||!(v&BIT(15))){ret=ret?:-EIO;goto off;}
+ pr_info("openstick calibration VCN33 shared on=%04x\n",v);
+ ret=regmap_update_bits(pmic,regs[2],BIT(3),BIT(3));if(ret)goto off;
+ ret=regmap_update_bits(pmic,regs[1],BIT(3),BIT(3));if(ret)goto off;
+ for(i=1;i<=2;i++){ret=regmap_read(pmic,regs[i],&v);if(ret||v!=0x0a){ret=ret?:-EIO;goto off;}}
+ pr_info("openstick calibration both VCN33 HW control enabled\n");
+ ret=full_exchange(bt,s,cal,sizeof(cal),ce,sizeof(ce));
+ if(!ret)pr_info("openstick vendor RF calibration event matched\n");
+ off:
+ for(i=2;i>=1;i--){t=regmap_update_bits(pmic,regs[i],BIT(3),0);if(t)ret=t;}
+ for(i=2;i>=1;i--){t=regmap_update_bits(pmic,regs[i],BIT(1),0);if(t)ret=t;}
+ msleep(20);
+ for(i=0;i<ARRAY_SIZE(regs);i++){t=regmap_read(pmic,regs[i],&v);if(t||v!=expected[i])ret=-EIO;}
+ pr_info("openstick calibration VCN33 rollback ret=%d\n",ret);
+ if(ret)return ret;
+ ret=full_exchange(bt,s,ant,sizeof(ant),evt,sizeof(evt));if(ret)return ret;
+ pr_info("openstick original antenna mode 1 matched\n");
+ ret=full_exchange(bt,s,clk,sizeof(clk),clke,sizeof(clke));if(ret)return ret;
+ pr_info("openstick vendor co-clock command matched\n");
+ for(i=0;i<5;i++){
+  msleep(2000);ret=full_exchange(bt,s,q,sizeof(q),e,sizeof(e));if(ret)return ret;
+  pr_info("openstick post-init HCR heartbeat %d/5 matched\n",i+1);
+ }
+ return 0;
+}
 #define REQ 0x014
 #define PCM13 0x3b4
 #define BUF 0x614
@@ -285,6 +384,9 @@ static int __init lab_init(void)
  unsigned int r,b,v,p1,p2,pc,protect,gate,rail0,rail1=0,mode,sd0,sd1,ack0;int ret,t,i;bool enabled=false,req=false,buf=false,mapped=false,mpu=false;
  void __iomem *emi=NULL,*bt=NULL,*rgu=NULL,*mcu=NULL;
  bool reset_asserted=false,acr_changed=false;u32 reset0=0,acr0=0;u32 hcr,hvr,fvr,region,remap;u64 window;
+ if(post_patch_wake&&(!post_patch_init||post_patch_filter))return -EINVAL;
+ if(post_patch_filter&&!post_patch_init)return -EINVAL;
+ if(post_patch_init&&!patch_no_clock)return -EINVAL;
  if(patch_no_clock&&!full_patch)return -EINVAL;
  if(stp_selftest){if(start_cpu||query||reference_patch||full_patch||full_probe||clock_probe||wake||sample_pc)return -EINVAL;return stp_kernel_selftest();}
  if(clock_probe&&!full_probe)return -EINVAL;
@@ -369,7 +471,7 @@ static int __init lab_init(void)
   ret=btif_exchange(bt,0x80000000,&hvr);if(ret)goto rollback;
   ret=btif_exchange(bt,0x80000004,&fvr);if(ret)goto rollback;
   pr_info("openstick WMT VERSIONS HCR=%08x HVR=%08x FVR=%08x\n",hcr,hvr,fvr);
-  if(full_probe){struct stp_session session={0};ret=btif_full_probe(bt,&session);if(ret)goto rollback;if(clock_probe){ret=btif_clock_range(bt,&session,0,4);if(ret)goto rollback;}if(full_patch){ret=btif_reference_patch(bt,&pdev->dev,&session);if(ret)goto rollback;}}
+  if(full_probe){struct stp_session session={0};ret=btif_full_probe(bt,&session);if(ret)goto rollback;if(clock_probe){ret=btif_clock_range(bt,&session,0,4);if(ret)goto rollback;}if(full_patch){ret=btif_reference_patch(bt,&pdev->dev,&session);if(ret)goto rollback;if(post_patch_init){ret=btif_post_patch_init(bt,&session,pmic,mcu);if(ret)goto rollback;}}}
   if(reference_patch){ret=btif_reference_patch(bt,&pdev->dev,NULL);if(ret)goto rollback;}
  }
 rollback:
