@@ -30,3 +30,17 @@ sudo -n timeout 30 "$py" -u scripts/boot-linux-sram.py --launch --pio-kernel
 ```
 
 Expected USB gadget 1d6b:0104, MAC 02:77:00:00:01, host 10.77.0.1/30 and stick 10.77.0.2/30. Check the exact physical USB path and use a separate known_hosts file for each ephemeral SSH host key; never disable host-key checking globally. For the live SD overlay, build `bash scripts/build-lab-sd-overlay.sh --pio-kernel` against the known matching kernel, transfer the module over SSH, verify SHA256, then insmod only on the experimental board with both MMC nodes initially disabled. Check exact SD type/geometry (62333952 sectors, partition start 2048, length 62331904) before mounting the partition read-only. The overlay's fixed 3.3V supply is a logical description of an already powered rail, not a measured voltage or a permanent board definition. Unmount and sync before a controlled port recycle. See detailed hardware results in docs/usb-diagnostics.md.
+
+## Persistent radio staging and patch experiment (2026-12-04)
+
+The existing SD layout contains `openstick/firmware/reference/` (both OrangePi E1 ROM patches), `openstick/modules/` and `openstick/radio-init.sh` (byte-identical to `scripts/openstick-radio-init.sh`). Keep the original boot files unchanged. The script runs in the RAM Linux rootfs and verifies board, kernel, exact SD geometry, RO mount, eMMC absence/RO, and pinned SHA256 for both firmware files and all five required modules before copying. The newer `pmic-diagnostic.ko` is installed as `lab_pmic_wrapper.ko` in RAM, not the older SD binary. It stages to `/lib/firmware/openstick/` and `/lib/modules/$(uname -r)/openstick/`, then loads missing prerequisites in order. `prepare` only stages and loads dependencies; `patch` additionally executes the experimental full-mode reference patch transfer once per boot and records success/failure in `/run/openstick-patch-attempt/result`. A timeout stops without retry. Even a successful diagnostic probe performs power rollback and is not a permanent running WLAN driver.
+
+On an already booted stick with SD mounted RO:
+
+```sh
+sh /mnt/openstick/openstick/radio-init.sh prepare
+# Explicit patch experiment (once per boot):
+sh /mnt/openstick/openstick/radio-init.sh patch
+```
+
+On swimputer, `bash scripts/restore-openstick-radio.sh prepare <known_hosts>` bootstraps the SD overlay from the exact PIO-compatible host artifact if needed, mounts the card RO, verifies the SD script against Git, and runs it over pinned SSH. Use `patch` instead of `prepare` to also send both patches. For the next **host-assisted** boot from the already established resident preloader session, use `bash scripts/boot-openstick-radio.sh patch` instead of the manual known-good boot command sequence above; it then discovers and pins the new ephemeral SSH key only on the verified isolated lab USB path, restores the SD bundle, and attempts the patches. `prepare` is an alternative to skip the experimental transfer. The wrapper was syntax checked but not tested through a new boot; the restoration helper and SD script were tested on the live stick. No changes to INITRD.GZ or fixed-length loader assumptions; the current initramfs cannot access SD until the external overlay is loaded, so this is not yet a standalone boot-time service. A patch timeout returns a nonzero status while Linux/SSH may remain operational. See radio-bringup.md for the observed failure.
