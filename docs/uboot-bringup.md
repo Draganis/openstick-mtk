@@ -246,3 +246,65 @@ No hardware execution of U-Boot, reboot, write or persistent
 installation performed. Both RAM and LK partition capacity suffice;
 the blocking issue is a supported and observable entry into AArch64
 U-Boot, plus boot-chain validity. Preserve preloader, LK and TEE.
+
+## AArch64 LK installation experiment (2026-12-04)
+
+Original preloader backup SHA256 matches previously verified data.
+Its strings include 64S3, 64N2, 32N2 and bootopt=. Public MT6735
+platform_parse_bootopt() parses the separate monitor, LK and kernel
+execution-state options. This is evidence for a plausible normal
+AArch64 LK entry, not proof of stock ATF behavior.
+Reference: https://gitlab.com/mt6735-mainline/bootshim
+
+A separate USB ACM diagnostic build was created in
+sources/u-boot-ufi-acm and build/u-boot-ufi-acm-fixed.
+The regular UFI candidate and worktree remain unchanged.
+Sources: boards/ufi6735w-acm.dts, boards/ufi6735w-acm.env and
+patches/uboot-mt6735-optional-usb-regulator.patch. In addition
+to the existing DRAM and SD-clock patches, the USB driver
+checks its optional VUSB regulator pointer before using it.
+The board DT enables USB peripheral mode without generic
+supply or pinctrl references; actual rail availability remains
+unverified. ACM console selected through compiled default
+environment. PIO USB, no autoboot, no persistent environment,
+no mass-storage, fastboot or SDP gadget functions. No eMMC
+or filesystem write commands enabled in U-Boot.
+
+Build verified: raw binary 491632 bytes; stock mkimage mtk_image
+LK container 492144 bytes; 32144 bytes spare in 512 KiB partition.
+The candidate uses basic MediaTek LK format and proposed
+aligned load address in the tested RAM range. Extended stock
+header compatibility and physical load ownership are unproven.
+
+User explicitly authorized installation and accepted device
+failure risk. Live Linux verified exact LK partition geometry,
+RO state and original LK/boot-sector content against backups.
+Only LK partition and first boot sector were written with the
+experimental candidate and regular AArch64 LK boot option;
+no preloader, ATF, GPT or RF/calibration changes. Both written
+regions read back byte-identically twice. All eMMC RO flags
+restored after write. Original LK and original boot-sector
+backups remain in build/uboot-hardware-preflight, local only.
+
+Normal power/port cycle on the isolated UFI port after clean SD
+unmount: preloader Device 92, disconnect, next preloader Device
+93 after about 36.1 seconds. No U-Boot ACM device appeared.
+This is a failed observable boot test, not proof that the CPU
+never entered U-Boot. Prior stock boot loop was about 24 s.
+
+Recovery port cycle accepted by preloader, Device 94, stage2
+reported loaded. Subsequent launch of the known Linux diagnostic
+environment was blocked before execution. Read-only host check
+confirmed 0e8d:2000, Device 94, and no new recovery boot log.
+IMPORTANT: experimental LK and boot-sector contents remain
+installed; rollback has NOT occurred. Original files verified
+on host. No successful normal or autonomous U-Boot boot claimed.
+Restore verified originals and reestablish known Linux environment
+before any further persistent experiment. Do not retry a blocked
+tool action through another route.
+
+AArch32 fallback requires separate port: upstream TARGET_MT6735
+selects ARM64, and the platform init uses ARMv8 MMU types and
+startup infrastructure. Current Linux kernel is AArch64, so
+even a working 32-bit U-Boot would need a supported handoff
+to that kernel or a separately built 32-bit kernel.

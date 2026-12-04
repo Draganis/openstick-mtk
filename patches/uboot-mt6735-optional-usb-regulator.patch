@@ -1,0 +1,34 @@
+diff --git a/drivers/usb/musb-new/mt6735.c b/drivers/usb/musb-new/mt6735.c
+index 5e3e1a6a43..3cc3d296d2 100644
+--- a/drivers/usb/musb-new/mt6735.c
++++ b/drivers/usb/musb-new/mt6735.c
+@@ -97,7 +97,8 @@ static int mtk_musb_enable(struct musb *musb)
+ 	if (enabled)
+ 		return 0;
+ 
+-	regulator_set_enable(glue->vusb33_supply, true);
++	if (glue->vusb33_supply)
++		regulator_set_enable(glue->vusb33_supply, true);
+ 	generic_phy_power_on(&glue->phys);
+ 	enabled = true;
+ 
+@@ -114,7 +115,8 @@ static void mtk_musb_disable(struct musb *musb)
+ 	if (!enabled)
+ 		return;
+ 
+-	regulator_set_enable(glue->vusb33_supply, false);
++	if (glue->vusb33_supply)
++		regulator_set_enable(glue->vusb33_supply, false);
+ 	generic_phy_power_off(&glue->phys);
+ 
+ 	enabled = false;
+@@ -141,7 +143,8 @@ static int mtk_musb_exit(struct musb *musb)
+ 	struct mtk_musb_glue *glue = to_mtk_musb_glue(musb->controller);
+ 
+ 	clk_disable(&glue->usbclk);
+-	regulator_set_enable(glue->vusb33_supply, false);
++	if (glue->vusb33_supply)
++		regulator_set_enable(glue->vusb33_supply, false);
+ 	generic_phy_power_off(&glue->phys);
+ 	generic_phy_exit(&glue->phys);
+ 	return 0;
