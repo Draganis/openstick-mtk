@@ -176,3 +176,37 @@ probe writes PLL timing registers; do not assume probe is read-only.
 No physical UART console confirmed. USB disabled in the candidate.
 Next qualify observable startup and RAM bounds before hardware
 execution; no persistent boot image packaging or flash attempted.
+
+## RAM capacity conclusion (2026-12-04)
+
+Live Linux /proc/iomem confirms System RAM 0x48000000..0x4fffffff,
+128 MiB. MemTotal 109728 KiB and MemAvailable 55656 KiB in the
+current running Linux are not the pre-OS bootloader RAM budget.
+Physical UART adapter is not present on Swimputer; ttyACM0 is the
+existing Linux gadget, not a U-Boot console.
+
+The offline UFI MMU normal-memory map is now limited to the exact
+128 MiB DT range, rather than the inherited 3 GiB generic map.
+The inherited MMIO window is unchanged. The updated combined
+DRAM patch applies to clean pinned reference source.
+For a separate worktree with an older revision of the patch,
+the exact-diff guard may reject the build; do not overwrite local
+changes. A fresh detached worktree at the pinned revision is the
+reference for reproduction.
+
+scripts/check-ufi-uboot-ram.py reads current ELF symbols, generated
+configuration/structure sizes, DT and Linux ARM64 Image header.
+It models the reviewed page-table count and top-down reservations
+with an explicit 1 MiB runtime stack allowance. It does not allocate
+memory, communicate with hardware, or prove runtime stack usage.
+
+Result: raw U-Boot 461152 bytes, monitor+BSS 479008 bytes,
+page table estimate 32768 bytes, modeled top reservations including
+stack 13643344 bytes (13.011 MiB), below 16 MiB budget.
+Linux Image runtime footprint 20054016 bytes, initrd 1802142 bytes,
+DTB 14016 bytes. With additional 2 MiB boot staging allowance,
+aggregate budget leaves 93473186 bytes (89.143 MiB) unassigned.
+These totals are not a validated physical loading layout.
+No RAM capacity blocker. Remaining issues are a supported
+persistent boot entry, physical console/observable execution,
+and hardware initialization. No hardware run or flash write.
