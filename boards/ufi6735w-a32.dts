@@ -1,0 +1,46 @@
+// SPDX-License-Identifier: GPL-2.0-or-later OR MIT
+/* Offline candidate; not hardware qualified. */
+#include "mt6735-common.dtsi"
+
+/ {
+    model = "HiLAN UFI6735W V1.1 (U-Boot AArch32 diagnostic candidate)";
+    compatible = "hilan,ufi6735w-v1.1", "mediatek,mt6735";
+    aliases {
+        mmc0 = &mmc1;
+    };
+    memory {
+        device_type = "memory";
+        reg = <0x48000000 0x08000000>;
+    };
+};
+
+/* Only the already initialized SD controller is a candidate.
+ * Do not enable original eMMC, generic PMIC setup or USB host.
+ */
+&mmc0 { status = "disabled"; };
+&mmc1 {
+    status = "okay";
+    bus-width = <1>;
+    max-frequency = <400000>;
+    no-1-8-v;
+    /delete-property/ cap-sd-highspeed;
+    /delete-property/ sd-uhs-sdr104;
+    /delete-property/ vmmc-supply;
+    /delete-property/ vqmmc-supply;
+    /delete-property/ pinctrl-0;
+    /delete-property/ pinctrl-names;
+};
+&pwrap { status = "disabled"; };
+&uart1 { status = "disabled"; };
+&uart2 { status = "disabled"; };
+&usb0 { status = "disabled"; };
+&watchdog { status = "disabled"; };
+
+&usb0 {
+    status = "okay";
+    dr_mode = "peripheral";
+    /delete-property/ vbus-supply;
+    /delete-property/ pinctrl-0;
+    /delete-property/ pinctrl-1;
+    /delete-property/ pinctrl-names;
+};

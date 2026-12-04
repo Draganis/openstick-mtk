@@ -308,3 +308,43 @@ selects ARM64, and the platform init uses ARMv8 MMU types and
 startup infrastructure. Current Linux kernel is AArch64, so
 even a working 32-bit U-Boot would need a supported handoff
 to that kernel or a separately built 32-bit kernel.
+
+## Plan B: offline AArch32 port (2026-12-04)
+
+User selected Plan B after the inconclusive AArch64 hardware boot.
+No further flash writes or reboot attempted. Read-only host check
+still shows MediaTek preloader Device 94 (0e8d:2000). The preceding
+AArch64 experiment has NOT been rolled back. Recovery remains the
+prerequisite to subsequent hardware tests.
+
+A separate detached source worktree sources/u-boot-ufi-a32 at pinned
+revision 3d74bf168618b78567c31b3f4ec96430f3b565c8 and output directory
+build/u-boot-ufi-a32 preserve both AArch64 candidates.
+Combined patch patches/uboot-ufi-a32-combined.patch applies to clean
+upstream, includes reviewed prior DRAM/SD/USB fixes and AArch32 changes.
+Do not apply it on top of the individual patches. Target selects CPU_V7A
+rather than ARM64 for this worktree only; ARM64-specific MMU structures
+and noncached allocator configuration are excluded. Both caches disabled
+for diagnostics, CP15 cache API compiled, ARM generic timer disabled in
+favor of existing MediaTek timer path. No custom secure monitor or PSCI
+implementation enabled. Initial missing hang declaration and competing
+timer/cache linker symbols resolved during compilation.
+
+The build uses arm-none-eabi-gcc 14.2.1. Config and DT are stored as
+configs/ufi6735w-a32-uboot_defconfig and boards/ufi6735w-a32.dts.
+Build with bash scripts/build-ufi-uboot-a32.sh (offline only).
+The proposed linked text address and initial stack are compile-time
+choices, not qualified hardware loading or ownership. Original stock
+LK's expected entry state and actual RAM placement remain unknown.
+No image packaging or physical execution of this candidate performed.
+
+Verified ELF32 little-endian ARM EABI5, appended DTB byte-identical,
+RAM 128 MiB, SD 400 kHz, eMMC disabled, USB peripheral ACM,
+no autoboot, persistent environment, filesystem writes, mass storage,
+SDP or fastboot. Final binary 445584 bytes, 78192 bytes margin in
+512 KiB LK partition assuming a 512-byte header (size only).
+All three manifest checks passed.
+The currently working Linux diagnostic kernel is AArch64; an AArch32
+U-Boot build does not by itself provide a supported handoff to it.
+A separately qualified 32-bit Linux build is an alternative.
+No successful AArch32 hardware boot claimed.

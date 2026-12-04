@@ -1,0 +1,187 @@
+diff --git a/arch/arm/mach-mediatek/Kconfig b/arch/arm/mach-mediatek/Kconfig
+index d7ffc363ee..af1bdde27d 100644
+--- a/arch/arm/mach-mediatek/Kconfig
++++ b/arch/arm/mach-mediatek/Kconfig
+@@ -14,7 +14,7 @@ choice
+ 
+ config TARGET_MT6735
+ 	bool "MediaTek MT6735 SoC"
+-	select ARM64
++	select CPU_V7A
+ 	help
+ 	  The MediaTek MT6735 is a ARM-based SoC with a quad-core Cortex-A53
+ 	  including NEON and GPU, Mali-T720p graphics, crypto engine,
+diff --git a/arch/arm/mach-mediatek/mt6735/init.c b/arch/arm/mach-mediatek/mt6735/init.c
+index 98592ef5c9..e6c584cf56 100644
+--- a/arch/arm/mach-mediatek/mt6735/init.c
++++ b/arch/arm/mach-mediatek/mt6735/init.c
+@@ -11,10 +11,13 @@
+ #include <dm.h>
+ #include <fdtdec.h>
+ #include <init.h>
++#include <hang.h>
+ #include <ram.h>
+ #include <linux/io.h>
+ #include <asm/arch/misc.h>
++#ifdef CONFIG_ARM64
+ #include <asm/armv8/mmu.h>
++#endif
+ #include <asm/cache.h>
+ #include <asm/global_data.h>
+ #include <asm/sections.h>
+@@ -53,11 +56,13 @@
+ 
+ DECLARE_GLOBAL_DATA_PTR;
+ 
++#ifdef CONFIG_ARM64
+ static struct mm_region mt6735_mem_map[] = {
+ 	{
+-		.virt = 0x40000000UL,
+-		.phys = 0x40000000UL,
+-		.size = 0xc0000000UL,
++		/* UFI diagnostic RAM window, matching the board DT. */
++		.virt = 0x48000000UL,
++		.phys = 0x48000000UL,
++		.size = 0x08000000UL,
+ 		.attrs = PTE_BLOCK_MEMTYPE(MT_NORMAL) | PTE_BLOCK_OUTER_SHARE,
+ 	}, {
+ 		.virt = 0x00000000UL,
+@@ -71,6 +76,7 @@ static struct mm_region mt6735_mem_map[] = {
+ 	}
+ };
+ struct mm_region *mem_map = mt6735_mem_map;
++#endif
+ 
+ int timer_init(void)
+ {
+@@ -181,13 +187,14 @@ int dram_init(void)
+ #else
+ int dram_init(void)
+ {
+-	int ret;
+-
+-	ret = fdtdec_setup_memory_banksize();
+-	if (ret)
+-		return ret;
++	/* bd_info is allocated later by reserve_board() in board_init_f(). */
+ 	return fdtdec_setup_mem_size_base();
+ }
++
++int dram_init_banksize(void)
++{
++	return fdtdec_setup_memory_banksize();
++}
+ #endif /* CONFIG_TARGET_SPL_MT6735 */
+ 
+ void reset_cpu(void)
+diff --git a/board/mediatek/mt6735/mt6735_rfb.c b/board/mediatek/mt6735/mt6735_rfb.c
+index 1d05a2e365..9b67f34655 100644
+--- a/board/mediatek/mt6735/mt6735_rfb.c
++++ b/board/mediatek/mt6735/mt6735_rfb.c
+@@ -19,7 +19,7 @@ DECLARE_GLOBAL_DATA_PTR;
+ int board_init(void)
+ {
+ 	/* address of boot parameters */
+-	gd->bd->bi_boot_params = CONFIG_SYS_SDRAM_BASE + 0x100;
++	gd->bd->bi_boot_params = gd->ram_base + 0x100;
+ 	return 0;
+ }
+ 
+diff --git a/drivers/mmc/mtk-sd.c b/drivers/mmc/mtk-sd.c
+index a3bb12a7df..c6669c83be 100644
+--- a/drivers/mmc/mtk-sd.c
++++ b/drivers/mmc/mtk-sd.c
+@@ -18,6 +18,7 @@
+ #include <dm/device_compat.h>
+ #include <dm/pinctrl.h>
+ #include <linux/bitops.h>
++#include <linux/err.h>
+ #include <linux/io.h>
+ #include <linux/iopoll.h>
+ 
+@@ -1646,23 +1647,33 @@ static int msdc_drv_probe(struct udevice *dev)
+ 	struct msdc_plat *plat = dev_get_plat(dev);
+ 	struct msdc_host *host = dev_get_priv(dev);
+ 	struct mmc_config *cfg = &plat->cfg;
++	ulong rate;
+ 
+ 	cfg->name = dev->name;
+ 
+ 	host->dev_comp = (struct msdc_compatible *)dev_get_driver_data(dev);
+ 
+-	host->src_clk_freq = clk_get_rate(&host->src_clk);
++	rate = clk_get_rate(&host->src_clk);
++	if (IS_ERR_VALUE(rate))
++		return (int)rate;
++	if (!rate || rate > 0xffffffffUL)
++		return -EINVAL;
++	host->src_clk_freq = rate;
+ 
++	/* Round up so the requested clock never needs a larger divider. */
+ 	if (host->dev_comp->clk_div_bits == 8)
+-		cfg->f_min = host->src_clk_freq / (4 * 255);
++		cfg->f_min = rate / (4 * 255) + !!(rate % (4 * 255));
+ 	else
+-		cfg->f_min = host->src_clk_freq / (4 * 4095);
++		cfg->f_min = rate / (4 * 4095) + !!(rate % (4 * 4095));
+ 
+ 	if (cfg->f_min < MIN_BUS_CLK)
+ 		cfg->f_min = MIN_BUS_CLK;
+ 
+-	if (cfg->f_max < cfg->f_min || cfg->f_max > host->src_clk_freq)
++	/* An explicit maximum is a limit, not a suggestion. */
++	if (!cfg->f_max || cfg->f_max > host->src_clk_freq)
+ 		cfg->f_max = host->src_clk_freq;
++	if (cfg->f_max < cfg->f_min)
++		return -EINVAL;
+ 
+ 	cfg->b_max = 1024;
+ 	cfg->voltages = MMC_VDD_32_33 | MMC_VDD_33_34;
+diff --git a/drivers/usb/musb-new/mt6735.c b/drivers/usb/musb-new/mt6735.c
+index 5e3e1a6a43..3cc3d296d2 100644
+--- a/drivers/usb/musb-new/mt6735.c
++++ b/drivers/usb/musb-new/mt6735.c
+@@ -97,7 +97,8 @@ static int mtk_musb_enable(struct musb *musb)
+ 	if (enabled)
+ 		return 0;
+ 
+-	regulator_set_enable(glue->vusb33_supply, true);
++	if (glue->vusb33_supply)
++		regulator_set_enable(glue->vusb33_supply, true);
+ 	generic_phy_power_on(&glue->phys);
+ 	enabled = true;
+ 
+@@ -114,7 +115,8 @@ static void mtk_musb_disable(struct musb *musb)
+ 	if (!enabled)
+ 		return;
+ 
+-	regulator_set_enable(glue->vusb33_supply, false);
++	if (glue->vusb33_supply)
++		regulator_set_enable(glue->vusb33_supply, false);
+ 	generic_phy_power_off(&glue->phys);
+ 
+ 	enabled = false;
+@@ -141,7 +143,8 @@ static int mtk_musb_exit(struct musb *musb)
+ 	struct mtk_musb_glue *glue = to_mtk_musb_glue(musb->controller);
+ 
+ 	clk_disable(&glue->usbclk);
+-	regulator_set_enable(glue->vusb33_supply, false);
++	if (glue->vusb33_supply)
++		regulator_set_enable(glue->vusb33_supply, false);
+ 	generic_phy_power_off(&glue->phys);
+ 	generic_phy_exit(&glue->phys);
+ 	return 0;
+diff --git a/include/configs/mt6735.h b/include/configs/mt6735.h
+index 45dda1b0f6..a400dc08cd 100644
+--- a/include/configs/mt6735.h
++++ b/include/configs/mt6735.h
+@@ -12,7 +12,9 @@
+ #include <linux/sizes.h>
+ 
+ /* Miscellaneous configurable options */
++#ifdef CONFIG_ARM64
+ #define CONFIG_SYS_NONCACHED_MEMORY		SZ_1M
++#endif
+ 
+ /* Environment */
+ #define CONFIG_SYS_UBOOT_BASE			CONFIG_SYS_TEXT_BASE
