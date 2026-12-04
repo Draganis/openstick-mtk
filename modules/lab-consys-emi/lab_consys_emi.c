@@ -19,6 +19,17 @@ module_param_cb(window_base,&window_ops,NULL,0444);
 u64 openstick_consys_emi_base(void);
 u64 openstick_consys_emi_base(void){return window_base;}
 EXPORT_SYMBOL_GPL(openstick_consys_emi_base);
+/* Copy exclusively from the live allocator-owned coherent window. No arbitrary
+ * physical memory mapping or mutable address exposed to userspace. */
+int openstick_consys_emi_snapshot(unsigned int offset,void *dst,size_t len);
+int openstick_consys_emi_snapshot(unsigned int offset,void *dst,size_t len)
+{
+ if(!window_base||!cpu||!dst||offset>SZ_1M||len>SZ_1M-offset)return -EINVAL;
+ dma_rmb();memcpy(dst,(u8 *)cpu+(window-phys)+offset,len);dma_rmb();
+ return 0;
+}
+EXPORT_SYMBOL_GPL(openstick_consys_emi_snapshot);
+
 static int __init lab_init(void)
 {
  struct platform_device_info info={.name="openstick-consys-emi-lab",.id=PLATFORM_DEVID_NONE,.dma_mask=DMA_BIT_MASK(32)};

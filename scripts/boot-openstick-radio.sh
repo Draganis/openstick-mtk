@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mode=${1:-patch}
-case "$mode" in prepare|patch) ;; *) echo 'Usage: boot-openstick-radio.sh [prepare|patch]' >&2; exit 2;; esac
+case "$mode" in bare|prepare|patch) ;; *) echo 'Usage: boot-openstick-radio.sh [bare|prepare|patch]' >&2; exit 2;; esac
 port=/sys/bus/usb/devices/1-2.3.2
 iface=enx027700000001
 [[ $(cat "$port/idVendor") == 0e8d && $(cat "$port/idProduct") == 2000 ]]
@@ -44,4 +44,8 @@ done
 [[ -s "$run/known_hosts" ]]
 ssh-keygen -lf "$run/known_hosts"
 # Physical-path trust, not independent out-of-band authentication.
-bash scripts/restore-openstick-radio.sh "$mode" "$run/known_hosts" 2>&1 | tee "$run/radio.log"
+if [[ $mode == bare ]]; then
+ echo "Bare Linux boot: pinned host key at $run/known_hosts"
+else
+ bash scripts/restore-openstick-radio.sh "$mode" "$run/known_hosts" 2>&1 | tee "$run/radio.log"
+fi
