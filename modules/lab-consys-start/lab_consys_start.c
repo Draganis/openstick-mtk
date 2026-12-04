@@ -50,6 +50,10 @@ static bool full_patch;
 module_param(full_patch,bool,0400);
 static bool patch_no_clock;
 module_param(patch_no_clock,bool,0400);
+static unsigned int seq_shift;
+module_param(seq_shift,uint,0400);
+static bool immediate_heartbeat;
+module_param(immediate_heartbeat,bool,0400);
 static bool inter_patch_probe;
 module_param(inter_patch_probe,bool,0400);
 static bool stage_trace;
@@ -276,10 +280,11 @@ static int heartbeat_series(void __iomem *bt,struct stp_session *s,void __iomem 
  static const unsigned int delays[]={1,5,20,200,1000,2000};
  unsigned int i;int ret;
  for(i=0;i<ARRAY_SIZE(delays);i++){
-  msleep(delays[i]);record_stage(patched?"patched-pre-HCR":"rom-pre-HCR",mcu,bt,s);
+  if(!(patched&&immediate_heartbeat&&i<3))msleep(delays[i]);
+  record_stage(patched?"patched-pre-HCR":"rom-pre-HCR",mcu,bt,s);
   ret=full_exchange(bt,s,q,sizeof(q),e,sizeof(e));
   record_stage(patched?"patched-post-HCR":"rom-post-HCR",mcu,bt,s);
-  pr_info("openstick %s heartbeat %u delay_ms=%u ret=%d\n",patched?"patched":"ROM",i+1,delays[i],ret);
+  pr_info("openstick %s heartbeat %u delay_ms=%u ret=%d\n",patched?"patched":"ROM",i+1,(patched&&immediate_heartbeat&&i<3)?0:delays[i],ret);
   if(ret)return ret;
  }
  return 0;
@@ -390,6 +395,16 @@ static int btif_reference_patch(void __iomem *bt,struct device *dev,struct stp_s
   pr_info("openstick reference patch %d reset ACKed\n",i+1);
   record_stage(i?"patch2-after-reset":"patch1-after-reset",mcu,bt,session);
   if(i==0&&!stage_trace)compare_emi_patch(fw[0],0xe0000,"after-first-reset");
+  if(i==0&&seq_shift){
+   static const u8 q[]={1,8,16,0,2,1,0,1,8,0,0,0x80,0,0,0,0,0xff,0xff,0,0};
+   static const u8 e[]={2,8,12,0,0,0,0,1,8,0,0,0x80,0x35,3,0,0};
+   unsigned int k;
+   for(k=0;k<seq_shift;k++){
+    ret=full_exchange(bt,session,q,sizeof(q),e,sizeof(e));if(ret)goto out;
+   }
+   record_stage("sequence-shift-after-patch1",mcu,bt,session);
+   pr_info("openstick sequence shifted by %u real HCR exchanges tx=%u rx=%u\n",seq_shift,session->tx,session->rx);
+  }
   if(i==0&&inter_patch_probe){
    pr_info("openstick first patch inter-reset heartbeat series\n");
    ret=heartbeat_series(bt,session,mcu,true);if(ret)goto out;
@@ -495,6 +510,8 @@ static int __init lab_init(void)
  bool reset_asserted=false,acr_changed=false,cal_owned=false;u32 reset0=0,acr0=0;u32 hcr,hvr,fvr,region,remap;u64 window;
  if(early_cal_rails&&!direct_cal)return -EINVAL;
  if(direct_cal&&(!post_patch_init||post_patch_filter||post_patch_wake))return -EINVAL;
+ if(seq_shift>7||(seq_shift&&(!stage_trace||!full_patch||!patch_no_clock||inter_patch_probe||rom_heartbeat)))return -EINVAL;
+ if(immediate_heartbeat&&(!stage_trace||!full_patch||inter_patch_probe))return -EINVAL;
  if(inter_patch_probe&&(!stage_trace||!full_patch||!patch_no_clock||rom_heartbeat))return -EINVAL;
  if(stage_trace&&(!emi_diag||!full_probe||direct_cal||post_patch_init||clock_probe))return -EINVAL;
  if(rom_heartbeat&&!stage_trace)return -EINVAL;
