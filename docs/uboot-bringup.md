@@ -463,3 +463,27 @@ A new search for a board-specific official recovery package found
 no verifiable HiLAN UFI6735W V1.1 package. Physical USB enumeration
 remains 0e8d:2000. Earlier recovery remains blocked; no physical
 changes or rollback performed in this step.
+
+## Separate ARM32 conventional SD boot preparation
+
+Added scripts/prepare-openstick-a32.sh, a host-only preparation script
+for an independently working ARM32 U-Boot. It verifies both build
+manifests, stages separate A32/ZIMAGE, A32/INITRD.GZ, A32/BOARD.DTB
+and creates a conventional ARM Linux BOOT.SCR with stock mkimage.
+The script includes bounded FAT file reads, length and SHA256 checks,
+and bootz only after all checks pass. Requires explicit runtime
+layout confirmation and prequalified load addresses and SD partition.
+No physical load layout is asserted or generated here.
+The separate staging bundle is checked via SHA256SUMS and the
+script container header CRC, payload CRC and exact source text.
+
+Enabled HUSH_PARSER and HASH_VERIFY in ARM32 U-Boot defconfig;
+successful rebuild, 456848 bytes, 66928 bytes remaining in LK
+assuming 512-byte header. Autoboot and filesystem write commands
+remain disabled. Existing ARM64 recovery wrapper unchanged.
+The new script is NOT a replacement for the blocked preloader
+recovery launch, does not communicate with the stick, does not copy
+anything to SD, and has not been executed inside a physical U-Boot.
+Generated bundle build/sd-staging-a32/bundle.S19DIwNI verified.
+Host-side preparation is complete; independent runtime qualification
+and recovery of the original flash contents remain outstanding.
