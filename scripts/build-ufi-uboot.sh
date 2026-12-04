@@ -14,12 +14,16 @@ if [ ! -d "$work" ]; then
 fi
 test "$(git -C "$work" rev-parse HEAD)" = "$rev"
 patch=$PWD/patches/uboot-mt6735-dram-init.patch
-# Only the exact reviewed local fix is allowed in the separate worktree.
-if git -C "$work" diff --quiet HEAD; then
- git -C "$work" apply --check "$patch"
- git -C "$work" apply "$patch"
-fi
-git -C "$work" diff --no-color HEAD | cmp - "$patch"
+sdpatch=$PWD/patches/uboot-mt6735-sd-clock-limit.patch
+# Accept only the reviewed diffs, independently, for repeatable builds.
+for p in "$patch" "$sdpatch"; do
+ if git -C "$work" apply --check "$p" 2>/dev/null; then
+  git -C "$work" apply "$p"
+ else
+  git -C "$work" apply --reverse --check "$p"
+ fi
+done
+git -C "$work" diff --no-color HEAD | cmp - <(cat "$patch" "$sdpatch")
 git -C "$work" diff --check HEAD
 # The only permitted untracked worktree path is our generated DTS copy.
 test -z "$(git -C "$work" ls-files --others --exclude-standard | grep -v '^arch/arm/dts/ufi6735w-u-boot.dts$' || true)"

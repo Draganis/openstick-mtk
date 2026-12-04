@@ -135,3 +135,44 @@ assume timing equivalence. Clock rate discovery, controller
 reset and pin/rail state still require qualification.
 
 No hardware execution or persistent storage write occurred.
+
+## SD clock-limit audit and correction (2026-12-04)
+
+The pinned MMC driver used to replace an explicit f_max below f_min
+with the full source-clock rate. It also truncated unsigned-long
+clock-provider error returns into a u32. The offline UFI candidate
+now includes patches/uboot-mt6735-sd-clock-limit.patch: reject error,
+zero and out-of-range clock rates, round divider-limited minimum
+frequency upward, clamp a missing or excessive maximum to the source
+rate and reject an impossible explicit maximum. Clock probe must not
+silently raise the configured 400 kHz limit.
+
+The initial use of DIV_ROUND_UP_ULL failed to compile because do_div
+was undeclared; replaced with division plus nonzero remainder.
+scripts/test-ufi-uboot-sd-clock.py compiles the exact modified
+validation block in a host harness; 11 cases pass, including errors,
+zero, limit conflict, 8/12-bit divisors and rounding boundary.
+Two subsequent ARM64 offline builds and manifest checks passed.
+Binary 461152 bytes, DTB 11224 bytes unchanged.
+The build script verifies both exact patches in the detached worktree.
+
+Static startup review: position-independent U-Boot requires a 4 KiB
+aligned load address. Current linked BSS begins at offset 0x6dd88,
+ends at 0x74f20; initial SP offset is (0x6dd88 + 0x80000) rounded
+down to 16 bytes, or 0xedd80. Early malloc takes 32 KiB and global
+data 464 bytes, giving initial C stack top offset 0xe5bb0.
+Actual stack depth and physical placement remain unqualified.
+Relocation is top-down from the DT-derived RAM top, nominally
+0x50000000, with MMU tables, monitor, 8 MiB heap, noncached area,
+board/global data, FDT and stack reservations. The inherited MMU map
+still covers substantially more than physical RAM; mapping is not
+proof of physical ownership. No hardware addresses allocated or
+tested as part of this audit.
+
+The native U-Boot driver is PIO; runtime clock discovery,
+controller initialization, source-clock accuracy and asynchronous
+FIFO difference remain unqualified. The inherited clock-provider
+probe writes PLL timing registers; do not assume probe is read-only.
+No physical UART console confirmed. USB disabled in the candidate.
+Next qualify observable startup and RAM bounds before hardware
+execution; no persistent boot image packaging or flash attempted.

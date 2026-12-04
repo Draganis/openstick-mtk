@@ -1,0 +1,50 @@
+diff --git a/drivers/mmc/mtk-sd.c b/drivers/mmc/mtk-sd.c
+index a3bb12a7df..c6669c83be 100644
+--- a/drivers/mmc/mtk-sd.c
++++ b/drivers/mmc/mtk-sd.c
+@@ -18,6 +18,7 @@
+ #include <dm/device_compat.h>
+ #include <dm/pinctrl.h>
+ #include <linux/bitops.h>
++#include <linux/err.h>
+ #include <linux/io.h>
+ #include <linux/iopoll.h>
+ 
+@@ -1646,23 +1647,33 @@ static int msdc_drv_probe(struct udevice *dev)
+ 	struct msdc_plat *plat = dev_get_plat(dev);
+ 	struct msdc_host *host = dev_get_priv(dev);
+ 	struct mmc_config *cfg = &plat->cfg;
++	ulong rate;
+ 
+ 	cfg->name = dev->name;
+ 
+ 	host->dev_comp = (struct msdc_compatible *)dev_get_driver_data(dev);
+ 
+-	host->src_clk_freq = clk_get_rate(&host->src_clk);
++	rate = clk_get_rate(&host->src_clk);
++	if (IS_ERR_VALUE(rate))
++		return (int)rate;
++	if (!rate || rate > 0xffffffffUL)
++		return -EINVAL;
++	host->src_clk_freq = rate;
+ 
++	/* Round up so the requested clock never needs a larger divider. */
+ 	if (host->dev_comp->clk_div_bits == 8)
+-		cfg->f_min = host->src_clk_freq / (4 * 255);
++		cfg->f_min = rate / (4 * 255) + !!(rate % (4 * 255));
+ 	else
+-		cfg->f_min = host->src_clk_freq / (4 * 4095);
++		cfg->f_min = rate / (4 * 4095) + !!(rate % (4 * 4095));
+ 
+ 	if (cfg->f_min < MIN_BUS_CLK)
+ 		cfg->f_min = MIN_BUS_CLK;
+ 
+-	if (cfg->f_max < cfg->f_min || cfg->f_max > host->src_clk_freq)
++	/* An explicit maximum is a limit, not a suggestion. */
++	if (!cfg->f_max || cfg->f_max > host->src_clk_freq)
+ 		cfg->f_max = host->src_clk_freq;
++	if (cfg->f_max < cfg->f_min)
++		return -EINVAL;
+ 
+ 	cfg->b_max = 1024;
+ 	cfg->voltages = MMC_VDD_32_33 | MMC_VDD_33_34;
