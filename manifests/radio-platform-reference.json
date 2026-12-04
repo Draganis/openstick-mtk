@@ -270,6 +270,31 @@
       "path": "drivers/watchdog/mediatek/wdt/mt6735/mtk_wdt.c",
       "git_blob": "9d6869ba36d7f8d2a682c4580d790d47505ebc3c",
       "sha256": "1828a452179a8bf4a826b974c6533089fb34f1f93c5aeb7a4d845413ec09de9c"
+    },
+    {
+      "path": "drivers/misc/mediatek/ccci_util/ccci_util_lib_load_img.c",
+      "git_blob": "92828786c91eb46e2db6331f77a59d03655eec03",
+      "sha256": "7351008d9f6a783ee72e63ca50ab42620153ef9b08ff765173e02905bd201912"
+    },
+    {
+      "path": "drivers/misc/mediatek/ccci_util/ccci_util_lib_main.c",
+      "git_blob": "530239ec0635f5197e42b0f5a9d6ea909648d0b6",
+      "sha256": "c36bc613b36b8ef03669cad1f2a93153deb53d17d63f2c04e5c0c3848aeba67f"
+    },
+    {
+      "path": "drivers/misc/mediatek/ccci_util/ccci_util_lib_sys.c",
+      "git_blob": "d6ccddf0b3cea1a32673d607f443a692c1b0f3d8",
+      "sha256": "3a6802f8a11cce1e26a796a9386feb7fa36101ab545602564f3100b970ca74fb"
+    },
+    {
+      "path": "drivers/misc/mediatek/include/mt-plat/mt_ccci_common.h",
+      "git_blob": "f12ed5cb1d80e2c4883c50ac2fe9d9b826bedc88",
+      "sha256": "0e5a0d709d3339bc08790ff0243ddf54ba09144c5ddaeceb1a46bfc9401d04e7"
+    },
+    {
+      "path": "drivers/misc/mediatek/ccci_util/ccci_util_lib_fo.c",
+      "git_blob": "326a645023a908f67ba75af3990b787786e7e34d",
+      "sha256": "633c32906204f192fc97d7bdff80f6651e3c541891e11b73555243a5d0acee46"
     }
   ]
 }
