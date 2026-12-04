@@ -36,15 +36,39 @@ INIT
 chmod +x "$d/test-init"
 (cd "$d"; find . -print0 | LC_ALL=C sort -z | cpio --null --owner=0:0 -o -H newc --quiet | gzip -n -9) >"$p/test-initramfs.cpio.gz"
 rc=0
-# QEMU orangepi-pc requires four virtual CPUs and 1 GiB RAM. The target
-# kernel is UP. The virtual machine is not a model of MT6735.
+# QEMU orangepi-pc requires four virtual CPUs and 1 GiB emulated RAM.
+# The --128m test restricts memory visible to Linux, not emulator RAM.
+# Its initrd must be inside that smaller range, unlike QEMU's default.
+args='earlycon=uart8250,mmio32,0x01c28000 keep_bootcon rdinit=/test-init loglevel=8 maxcpus=1'
+log=$p/boot.log
+dt=$p/test.dtb
+initrd=(-initrd "$p/test-initramfs.cpio.gz")
+case ${1:-} in
+ "") ;;
+ --128m)
+  dt=$p/test-128m.dtb
+  cp "$p/test.dtb" "$dt"
+  fdtput -t x "$dt" /memory@40000000 reg 40000000 08000000
+  end=$((0x44000000 + $(stat -c %s "$p/test-initramfs.cpio.gz")))
+  test "$end" -le $((0x48000000))
+  fdtput -t x "$dt" /chosen linux,initrd-start 44000000
+  fdtput -t x "$dt" /chosen linux,initrd-end "$(printf %x "$end")"
+  initrd=(-device "loader,file=$p/test-initramfs.cpio.gz,addr=0x44000000,force-raw=on")
+  args="$args mem=128M"
+  log=$p/boot-128m.log
+  ;;
+ *) echo "Usage: $0 [--128m]" >&2; exit 2 ;;
+esac
 timeout 15 qemu-system-arm -M orangepi-pc -m 1024M -smp 4 -nographic -nic none -no-reboot \
- -kernel "$k/arch/arm/boot/zImage" -dtb "$p/test.dtb" -initrd "$p/test-initramfs.cpio.gz" \
- -append 'earlycon=uart8250,mmio32,0x01c28000 keep_bootcon rdinit=/test-init loglevel=8 maxcpus=1' >"$p/boot.log" 2>&1 || rc=$?
+ -kernel "$k/arch/arm/boot/zImage" -dtb "$dt" "${initrd[@]}" \
+ -append "$args" >"$log" 2>&1 || rc=$?
 # Without a virtual poweroff driver, Linux halts and timeout stops QEMU.
 test "$rc" = 0 || test "$rc" = 124
 for marker in A32_SMOKE_INIT_ENTERED A32_SMOKE_BUSYBOX_DROPBEAR_CONFIGFS_OK A32_SMOKE_COMPLETE; do
- tr -d '\r' <"$p/boot.log" | grep -Fx "$marker"
+ tr -d '\r' <"$log" | grep -Fx "$marker"
 done
-! grep -q 'Kernel panic' "$p/boot.log"
+! grep -q 'Kernel panic' "$log"
+if [ "${1:-}" = --128m ]; then
+ grep -E 'Memory: [0-9]+K/131072K available' "$log"
+fi
 echo QEMU_A32_SMOKE_OK

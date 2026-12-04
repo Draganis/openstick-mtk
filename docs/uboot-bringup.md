@@ -441,3 +441,25 @@ All results are offline only; original ARM64 files unchanged.
 No physical recovery, reboot, flash writes, firmware execution,
 or SD update in this step. Previous experimental AArch64 install
 still present; blocked recovery/rollback remains the prerequisite.
+
+## 128 MiB constrained virtual Linux boot
+
+Extended the isolated QEMU smoke test with --128m. Orange Pi PC
+still requires 1 GiB of emulated RAM, but the fixture DT and kernel
+command line restrict Linux to 128 MiB. Default QEMU initrd placement
+at 0x48000000 is outside that window, so the first test failed with
+initrd disabled and no root filesystem. The corrected virtual fixture
+loads the test initrd within the emulated 128 MiB region and sets its
+DT properties; the physical UFI DT and kernel are unchanged.
+
+Observed Memory: 121976K/131072K available and all three existing
+smoke markers, with no kernel panic. This confirms the kernel and
+test userspace execute within the constrained memory budget. It does
+not exercise U-Boot, MT6735-specific peripheral operation, or the
+original USB/SSH startup path. Run:
+bash scripts/test-ufi-linux-a32-qemu.sh --128m
+
+A new search for a board-specific official recovery package found
+no verifiable HiLAN UFI6735W V1.1 package. Physical USB enumeration
+remains 0e8d:2000. Earlier recovery remains blocked; no physical
+changes or rollback performed in this step.
