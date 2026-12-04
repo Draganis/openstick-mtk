@@ -13,9 +13,16 @@ if [ ! -d "$work" ]; then
  git -C "$src" worktree add --detach "$work" "$rev"
 fi
 test "$(git -C "$work" rev-parse HEAD)" = "$rev"
-test -z "$(git -C "$work" diff HEAD --stat)"
+patch=$PWD/patches/uboot-mt6735-dram-init.patch
+# Only the exact reviewed local fix is allowed in the separate worktree.
+if git -C "$work" diff --quiet HEAD; then
+ git -C "$work" apply --check "$patch"
+ git -C "$work" apply "$patch"
+fi
+git -C "$work" diff --no-color HEAD | cmp - "$patch"
+git -C "$work" diff --check HEAD
 # The only permitted untracked worktree path is our generated DTS copy.
-test -z "$(git -C "$work" status --porcelain | grep -v '^?? arch/arm/dts/ufi6735w-u-boot.dts$' || true)"
+test -z "$(git -C "$work" ls-files --others --exclude-standard | grep -v '^arch/arm/dts/ufi6735w-u-boot.dts$' || true)"
 mkdir -p "$out"
 cp boards/ufi6735w-u-boot.dts "$work/arch/arm/dts/ufi6735w-u-boot.dts"
 cd "$work"

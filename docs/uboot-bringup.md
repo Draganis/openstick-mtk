@@ -101,3 +101,37 @@ not a validated flash image.
 
 No hardware execution or persistent storage modification
 was performed during this build.
+
+## DRAM initialization order audit (2026-12-04)
+
+The original MT6735 non-SPL dram_init() calls
+fdtdec_setup_memory_banksize() before reserve_board() has allocated
+gd->bd in common/board_f.c. The bank helper dereferences gd->bd.
+This is a source-level defect, not an observed hardware crash.
+
+patches/uboot-mt6735-dram-init.patch separates early RAM base/size
+detection from the later dram_init_banksize() callback. Board boot
+parameters now use gd->ram_base instead of the hardcoded original
+SDRAM base. The SPL branch is unchanged. The build script accepts
+only this exact tracked diff in the separate local worktree.
+
+Two offline builds passed. AArch64 symbol and disassembly inspection
+confirms dram_init branches to fdtdec_setup_mem_size_base and
+dram_init_banksize branches to fdtdec_setup_memory_banksize.
+Final binary size 461104 bytes; embedded DTB 11224 bytes unchanged.
+Current local manifest verifies binary, DTB and config.
+
+The linked image has entry offset zero, BSS start offset 0x6dd58,
+BSS end 0x74ef0 and relative initial-stack offset 0x80000 above
+BSS start. Early heap is 32 KiB and global data is 464 bytes.
+These are static properties, not proof of available physical RAM
+or runtime stack usage. Relocation and actual initial entry state
+remain unqualified.
+
+SD driver uses PIO, not DMA. The MT6735 clock divisor field is
+12 bits in both this U-Boot and the local Linux driver. U-Boot
+sets async_fifo=true whereas local Linux sets false; do not
+assume timing equivalence. Clock rate discovery, controller
+reset and pin/rail state still require qualification.
+
+No hardware execution or persistent storage write occurred.

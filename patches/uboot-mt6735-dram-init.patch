@@ -1,0 +1,37 @@
+diff --git a/arch/arm/mach-mediatek/mt6735/init.c b/arch/arm/mach-mediatek/mt6735/init.c
+index 98592ef5c9..9491f79131 100644
+--- a/arch/arm/mach-mediatek/mt6735/init.c
++++ b/arch/arm/mach-mediatek/mt6735/init.c
+@@ -181,13 +181,14 @@ int dram_init(void)
+ #else
+ int dram_init(void)
+ {
+-	int ret;
+-
+-	ret = fdtdec_setup_memory_banksize();
+-	if (ret)
+-		return ret;
++	/* bd_info is allocated later by reserve_board() in board_init_f(). */
+ 	return fdtdec_setup_mem_size_base();
+ }
++
++int dram_init_banksize(void)
++{
++	return fdtdec_setup_memory_banksize();
++}
+ #endif /* CONFIG_TARGET_SPL_MT6735 */
+ 
+ void reset_cpu(void)
+diff --git a/board/mediatek/mt6735/mt6735_rfb.c b/board/mediatek/mt6735/mt6735_rfb.c
+index 1d05a2e365..9b67f34655 100644
+--- a/board/mediatek/mt6735/mt6735_rfb.c
++++ b/board/mediatek/mt6735/mt6735_rfb.c
+@@ -19,7 +19,7 @@ DECLARE_GLOBAL_DATA_PTR;
+ int board_init(void)
+ {
+ 	/* address of boot parameters */
+-	gd->bd->bi_boot_params = CONFIG_SYS_SDRAM_BASE + 0x100;
++	gd->bd->bi_boot_params = gd->ram_base + 0x100;
+ 	return 0;
+ }
+ 
