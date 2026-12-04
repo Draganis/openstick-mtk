@@ -210,3 +210,39 @@ These totals are not a validated physical loading layout.
 No RAM capacity blocker. Remaining issues are a supported
 persistent boot entry, physical console/observable execution,
 and hardware initialization. No hardware run or flash write.
+
+## Live LK installation preflight (2026-12-04)
+
+User explicitly authorized hardware work. Existing Linux gadget remains
+running; eMMC and its partitions are read-only and unmounted.
+Live sysfs identifies lk as mmcblk1p5, start sector 58368, 1024 sectors
+(524288 bytes). Two independent direct reads through Linux returned
+524288 bytes each, equal to each other and the earlier verified LK
+partition SHA256 14808c568848f70dc2c715ee0d13ddef588e4828805f56099ef3e638ed4bb1c7.
+Private readbacks are stored in build/uboot-hardware-preflight
+(mode-restricted files); no original firmware included in Git.
+
+Original LK header: magic 0x58881688, name lk, payload 290044 bytes,
+loadaddr and mode 0xffffffff, extended magic 0x58891689 and header
+length 512. Payload SHA256 matches earlier verified 76d8d91b9f0c92463d99bfa09c2adfe57f7925138b11bfa9f395c05cf5a28f50.
+The current U-Boot binary is 461152 bytes; with a 512-byte container
+it would occupy 461664 bytes, leaving 62624 bytes in the partition.
+This is a size calculation, not a bootable or authenticated image.
+
+Two direct first-4096-byte reads of original boot (mmcblk1p7)
+match SHA256 15a50c20bce3eb0d8c9d494357d5bfba3b122423508aadaa4b53b5d2dcb257de.
+ANDROID! header command line is bootopt=64S3,32N2,32N2.
+Original LK entry disassembles as AArch32 ARM branch vectors;
+candidate U-Boot is AArch64. Reference preloader loads LK before
+ATF/TEE and then reads the Android boot header. Exact stock ATF
+entry state and supported alternate boot options remain unproven.
+Upstream mkimage LK format has basic 512-byte header; the extended
+stock fields and entry/load semantics have not been qualified.
+Raw replacement cannot be assumed compatible with the original
+32-bit LK entry state. Existing stock chain still has no verified
+functional Fastboot or physical UART console.
+
+No hardware execution of U-Boot, reboot, write or persistent
+installation performed. Both RAM and LK partition capacity suffice;
+the blocking issue is a supported and observable entry into AArch64
+U-Boot, plus boot-chain validity. Preserve preloader, LK and TEE.
