@@ -11,11 +11,12 @@ test -z "$(git -C "$src" status --porcelain)"
 mkdir -p "$out"
 cp configs/mt6735-a32-diagnostic.config "$out/.config"
 make -C "$src" O="$out" ARCH=arm CROSS_COMPILE="$cross" olddefconfig
-for c in MMU ARCH_MEDIATEK CPU_V7 AEABI VFP BINFMT_ELF ARM_ARCH_TIMER ARM_GIC COMMON_CLK_MT6735 PINCTRL_MT6735 USB_MUSB_MEDIATEK MUSB_PIO_ONLY USB_CONFIGFS_ACM USB_CONFIGFS_ECM MMC_MTK MTK_PMIC_WRAP REGULATOR_MT6328 BLK_DEV_INITRD PM_SLEEP MODULES; do
+for c in MMU ARCH_MEDIATEK CPU_V7 ARM_THUMB AEABI VFP BINFMT_ELF ARM_ARCH_TIMER ARM_GIC COMMON_CLK_MT6735 PINCTRL_MT6735 USB_MUSB_MEDIATEK MUSB_PIO_ONLY USB_CONFIGFS_ACM USB_CONFIGFS_ECM MMC_MTK MTK_PMIC_WRAP REGULATOR_MT6328 BLK_DEV_INITRD PM_SLEEP MODULES; do
  grep -qx "CONFIG_${c}=y" "$out/.config"
 done
 ! grep -qx CONFIG_SMP=y "$out/.config"
 make -C "$src" O="$out" ARCH=arm CROSS_COMPILE="$cross" -j"${JOBS:-6}" zImage
+cp "$out/vmlinux.symvers" "$out/Module.symvers"
 # Derive a separate candidate from the exact previous qualified handoff DTB.
 printf '%s  %s\n' 9f1fadb7f3edb399695f801434651eb2c149d72731a9dfc9154888c7f9b4082f build/linux-first-boot/board.dtb | sha256sum -c -
 cp build/linux-first-boot/board.dtb "$out/board-a32.dtb"

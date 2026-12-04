@@ -1,0 +1,26 @@
+/dts-v1/;
+/ {
+    model = "QEMU Orange Pi PC isolated ARM32 smoke test";
+    compatible = "xunlong,orangepi-pc", "allwinner,sun8i-h3";
+    #address-cells = <1>;
+    #size-cells = <1>;
+    interrupt-parent = <&gic>;
+    memory@40000000 { device_type = "memory"; reg = <0x40000000 0x40000000>; };
+    cpus {
+        #address-cells = <1>;
+        #size-cells = <0>;
+        cpu@0 { device_type = "cpu"; compatible = "arm,cortex-a7"; reg = <0>; };
+    };
+    timer {
+        compatible = "arm,armv7-timer";
+        interrupts = <1 13 0xf08>, <1 14 0xf08>, <1 11 0xf08>, <1 10 0xf08>;
+    };
+    gic: interrupt-controller@1c81000 {
+        compatible = "arm,gic-400";
+        reg = <0x01c81000 0x1000>, <0x01c82000 0x2000>;
+        interrupt-controller;
+        #interrupt-cells = <3>;
+        #address-cells = <0>;
+    };
+    chosen {};
+};

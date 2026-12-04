@@ -397,3 +397,47 @@ passed; component builds and assembly were executed separately.
 No ARM32 image has been transferred to the stick. The previous
 experimental AArch64 LK and boot-sector contents remain in flash;
 known-good recovery/rollback still required before hardware tests.
+
+## ARM32 modules and system-level QEMU smoke test
+
+Re-ran both ARM32 kernel and initramfs build scripts successfully.
+Compiled all 11 existing diagnostic modules from unchanged module
+sources, separate output build/modules-a32, using matching ARM32
+kernel exported symbols. All are ELF32 ARM, vermagic
+7.3.0-rc3-openstick-a32+ mod_unload ARMv7 p2v8. No compile errors.
+SD/eMMC/PMIC overlays apply offline to copies of board-a32.dtb;
+SD-only enables SD with eMMC disabled, eMMC-only enables eMMC with
+SD disabled, PMIC overlay enables wrapper with PMIC child disabled.
+This checks FDT merging, not hardware behavior.
+
+A system-level test of the actual ARM32 zImage and a copy of the
+initramfs with a dedicated test-init ran on QEMU 10.2.1 orangepi-pc
+(Cortex-A7). This virtual machine requires four CPU objects and
+1 GiB emulated RAM; the kernel is uniprocessor. Custom minimal DT
+describes the emulated board, not the physical UFI. No network or
+physical USB devices attached. The first boot reached init but
+failed with ENOEXEC (-8). BusyBox has a Thumb entry (odd e_entry);
+CONFIG_ARM_THUMB was disabled, causing ARM elf_check_arch to reject
+the binary. Enabled ARM_THUMB, recompiled, and repeated the test.
+Actual observed markers A32_SMOKE_INIT_ENTERED,
+A32_SMOKE_BUSYBOX_DROPBEAR_CONFIGFS_OK, A32_SMOKE_COMPLETE.
+The test mounts proc/sysfs/devtmpfs/devpts/configfs, checks armv7l,
+SHA256 of abc and Dropbear version, then halts. Early console carries
+the messages through /dev/kmsg; the ordinary UART console is not
+present on this minimal emulated DT. QEMU timeout exit 124 follows
+successful halt because poweroff is unavailable; not a kernel panic.
+Serial CRLF is normalized for exact marker matching. This is not a
+test of original init's USB/SSH services, U-Boot, physical MT6735
+peripherals, or 128 MiB RAM capacity.
+
+Updated kernel config and build script require ARM_THUMB and refresh
+Module.symvers from the completed kernel link. Rebuilt all 11 modules
+against corrected kernel; manifests verified. New kernel zImage
+2661640 bytes; raw Image 5639520 bytes; initramfs 1570481 bytes;
+board DTB 13937 bytes. Source scripts:
+scripts/build-ufi-modules-a32.sh and scripts/test-ufi-linux-a32-qemu.sh.
+Both executed successfully. QEMU fixture tools/qemu-a32-smoke.dts.
+All results are offline only; original ARM64 files unchanged.
+No physical recovery, reboot, flash writes, firmware execution,
+or SD update in this step. Previous experimental AArch64 install
+still present; blocked recovery/rollback remains the prerequisite.
