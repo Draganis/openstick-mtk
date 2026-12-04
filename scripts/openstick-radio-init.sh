@@ -26,7 +26,7 @@ sha256sum -c <<'HASHES'
 45ca7566594d75989345323f3fd0e0f0a9490054bed62d147f508adcf5a8261a  modules/pmic-diagnostic.ko
 588606512cde37d60aca1f086f023aff69efe64ca7178fb6b2e34e607dc28065  modules/lab_vcn18.ko
 194b3a50fbd8dd8dd783628b8c68263ae136d5ac55213c2f90ae7a5580fb01c4  modules/lab_consys_emi.ko
-4bc6407e7ab53bc8e6dba342be1750e92d588f5a4fd43fb4bdd596dcd816466c  modules/lab_consys_start.ko
+52704728ced52dfcd9040da34f2454ffacb6efd4eeabdf97132c63571e23eda8  modules/lab_consys_start.ko
 7af862cabb85a2ba80cd6ccf477fd414d9e9d85542bf896c2fa3c45867056176  firmware/reference/ROMv2_lm_patch_1_0_hdr.bin
 3dc8d0f6bad90999e5dcc34cfaa76fefbff69d981bb2b7bd1cd79103caf40a16  firmware/reference/ROMv2_lm_patch_1_1_hdr.bin
 HASHES
@@ -64,7 +64,7 @@ if loaded lab_consys_start; then
  rmmod lab_consys_start
 fi
 mkdir /run/openstick-patch-attempt || fail 'concurrent patch attempt'
-if insmod "$mods/lab_consys_start.ko" start_cpu=1 query=1 full_probe=1 full_patch=1; then
+if insmod "$mods/lab_consys_start.ko" start_cpu=1 query=1 full_probe=1 full_patch=1 patch_no_clock=1; then
  echo 'probe completed (including power rollback; WLAN not enabled)' > /run/openstick-patch-attempt/result
 else
  rc=$?

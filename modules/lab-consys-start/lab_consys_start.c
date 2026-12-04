@@ -47,6 +47,8 @@ static bool full_probe;
 module_param(full_probe,bool,0400);
 static bool full_patch;
 module_param(full_patch,bool,0400);
+static bool patch_no_clock;
+module_param(patch_no_clock,bool,0400);
 static bool reference_patch;
 module_param(reference_patch,bool,0400);
 static bool start_cpu;
@@ -240,7 +242,8 @@ static int btif_reference_patch(void __iomem *bt,struct device *dev,struct stp_s
   sha256(fw[i]->data,fw[i]->size,digest);
   ret=hex2bin(want,hashes[i],32);if(ret||memcmp(digest,want,32)){ret=-EBADMSG;goto out;}
  }
- if(session){ret=btif_clock_range(bt,session,0,2);if(ret)goto out;}
+ if(session&&!patch_no_clock){ret=btif_clock_range(bt,session,0,2);if(ret)goto out;}
+ if(patch_no_clock)pr_info("openstick patch experiment: no optional MCU clock changes\n");
  for(i=0;i<2;i++){
   const u8 *b=fw[i]->data;
   u8 addr[]={0x80,0x40,20,0,1,8,16,0,1,1,0,1,0x40,2,9,2,0,0,0,0,255,255,255,255,0,0};
@@ -260,7 +263,14 @@ static int btif_reference_patch(void __iomem *bt,struct device *dev,struct stp_s
   ret=patch_exchange(bt,session,reset_tx,sizeof(reset_tx),reset_ack,sizeof(reset_ack),&rx);if(ret)goto out;
   pr_info("openstick reference patch %d reset ACKed\n",i+1);
  }
- if(session)ret=btif_clock_range(bt,session,2,4);
+ if(session&&!patch_no_clock)ret=btif_clock_range(bt,session,2,4);
+ if(patch_no_clock){
+  /* Read-only chip ID command with known reply, on the same full-mode session. */
+  const u8 q[]={1,8,16,0,2,1,0,1,8,0,0,0x80,0,0,0,0,0xff,0xff,0,0};
+  const u8 e[]={2,8,12,0,0,0,0,1,8,0,0,0x80,0x35,3,0,0};
+  ret=full_exchange(bt,session,q,sizeof(q),e,sizeof(e));
+  if(!ret)pr_info("openstick post-patch WMT HCR matched\n");
+ }
  out:for(i=0;i<2;i++)if(fw[i])release_firmware(fw[i]);kfree(tx);return ret;
 }
 #define REQ 0x014
@@ -275,6 +285,7 @@ static int __init lab_init(void)
  unsigned int r,b,v,p1,p2,pc,protect,gate,rail0,rail1=0,mode,sd0,sd1,ack0;int ret,t,i;bool enabled=false,req=false,buf=false,mapped=false,mpu=false;
  void __iomem *emi=NULL,*bt=NULL,*rgu=NULL,*mcu=NULL;
  bool reset_asserted=false,acr_changed=false;u32 reset0=0,acr0=0;u32 hcr,hvr,fvr,region,remap;u64 window;
+ if(patch_no_clock&&!full_patch)return -EINVAL;
  if(stp_selftest){if(start_cpu||query||reference_patch||full_patch||full_probe||clock_probe||wake||sample_pc)return -EINVAL;return stp_kernel_selftest();}
  if(clock_probe&&!full_probe)return -EINVAL;
  if(full_patch&&(!full_probe||clock_probe||reference_patch))return -EINVAL;

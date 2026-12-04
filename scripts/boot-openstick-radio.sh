@@ -35,7 +35,7 @@ mkdir -p build/radio-boots
 run=$(mktemp -d build/radio-boots/boot.XXXXXXXX)
 for ((i=0;i<30;i++)); do
  if ready && ssh-keyscan -T 2 -t ed25519 10.77.0.2 > "$run/known_hosts.tmp" 2>/dev/null && [[ -s "$run/known_hosts.tmp" ]] && ready; then
-  awk 'NF != 3 || $1 != "10.77.0.2" || $2 != "ssh-ed25519" {exit 1} END {if(NR != 1) exit 1}' "$run/known_hosts.tmp"
+  awk '/^#/ || NF == 0 {next} NF != 3 || $1 != "10.77.0.2" || $2 != "ssh-ed25519" {bad=1; next} {n++} END {if(bad || n != 1) exit 1}' "$run/known_hosts.tmp"
   mv "$run/known_hosts.tmp" "$run/known_hosts"
   break
  fi
