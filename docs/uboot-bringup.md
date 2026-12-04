@@ -348,3 +348,52 @@ The currently working Linux diagnostic kernel is AArch64; an AArch32
 U-Boot build does not by itself provide a supported handoff to it.
 A separately qualified 32-bit Linux build is an alternative.
 No successful AArch32 hardware boot claimed.
+
+## ARM32 Linux and diagnostic userspace (2026-12-04)
+
+Separate offline kernel build uses the unchanged pinned Linux source
+a62a3e8f93c1f1d047167c6944339732ffa38f54 and GCC 15.2.0
+arm-linux-gnueabihf-. Installed Ubuntu cross compiler and cross libc
+development packages on Swimputer. No changes to the earlier ARM64
+kernel configuration, source, SD files or running hardware.
+
+A lean allnoconfig-derived configuration enables ARMv7-A, MMU,
+EABI, VFP/NEON, one CPU, GIC, architected timer, ELF and initramfs,
+MT6735 clock/pinctrl/MMC/PIO MUSB/PHY, MT6328 regulator, PMIC wrapper,
+USB ConfigFS ECM/ACM, IPv4, FAT/ext4, modules and OF overlays.
+The ARM32 tree uses the generic DT-machine fallback for MT6735.
+This is not a hardware validation or complete parity with ARM64.
+Initial link failed at mtk_paris_pinctrl_pm_ops; enabling suspend/PM
+sleep callbacks resolved the missing symbol. Earlier build rounds
+were terminated by explicit time limits; final build returned 0.
+Kernel release 7.3.0-rc3-openstick-a32+, ELF32 ARM EABI5.
+zImage 2661464 bytes (magic 0x016f2818), raw Image 5639520 bytes.
+
+Device tree derived from the exact verified previous handoff DTB,
+retains the qualified 128 MiB memory window and disabled MMC nodes,
+removes fixed ARM64 initrd-start/end properties for later bootloader
+handoff. ARM32 DTB 13937 bytes. PSCI remains absent. SD overlays and
+other experimental kernel modules still need ARM32 recompilation
+and runtime qualification.
+
+BusyBox 1.37.0 and Dropbear 2025.89 successfully cross-compiled from
+the pinned local archives with static ARM32 EABI5 userspace. Password
+and PAM authentication disabled as before; same public lab SSH key
+included only in the private local build. Dropbear static glibc
+link produced NSS-related warnings, so complete SSH runtime operation
+remains unverified. QEMU user-mode Cortex-A53 model unavailable;
+Cortex-A15 model ran BusyBox shell/SHA256 successfully and Dropbear
+version invocation ran. This is not a full VM or physical kernel boot.
+ARM32 initramfs 1570488 bytes, gzip verified.
+Five artifact hashes in local build/mt6735-a32-diagnostic/SHA256SUMS.
+
+Reproduction scripts: scripts/build-ufi-linux-a32.sh and
+scripts/build-ufi-initramfs-a32.sh (takes existing SSH public key).
+Configurations stored in configs/mt6735-a32-diagnostic.config and
+configs/busybox-a32.config. The scripts do not access the physical
+device; first script requires existing verified handoff DTB, second
+the pinned local source archives and qemu-arm. Script syntax checks
+passed; component builds and assembly were executed separately.
+No ARM32 image has been transferred to the stick. The previous
+experimental AArch64 LK and boot-sector contents remain in flash;
+known-good recovery/rollback still required before hardware tests.
